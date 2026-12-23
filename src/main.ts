@@ -46,6 +46,9 @@ let zoom = 1
 let player = localStorage.getItem('skylinks.name') ?? ''
 // Rounds of different lengths are not comparable, so each length keeps its own best.
 const BEST = `skylinks.best.${HOLES.length}`
+// Bests saved before that were all for three holes.
+const old = localStorage.getItem('skylinks.best')
+if (old && !localStorage.getItem('skylinks.best.3')) localStorage.setItem('skylinks.best.3', old)
 let card: File | null = null
 let cardAt = 0
 const seen = new Set<string>()
