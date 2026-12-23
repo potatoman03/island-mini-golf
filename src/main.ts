@@ -50,8 +50,7 @@ let player = localStorage.getItem('skylinks.name') ?? ''
 // Rounds of different lengths are not comparable, so each length keeps its own best.
 const BEST = `skylinks.best.${HOLES.length}`
 // Bests saved before that were all for three holes.
-const old = localStorage.getItem('skylinks.best')
-if (old && !localStorage.getItem('skylinks.best.3')) localStorage.setItem('skylinks.best.3', old)
+const bestRound = () => Number(localStorage.getItem(BEST) ?? (HOLES.length === 3 && localStorage.getItem('skylinks.best')))
 let card: File | null = null
 let cardAt = 0
 const seen = new Set<string>()
@@ -183,7 +182,7 @@ $('next').onclick = async () => {
 }
 function end() {
   const total = scores.reduce((a, b) => a + b, 0), diff = total - PAR
-  const best = Number(localStorage.getItem(BEST) || 0)
+  const best = bestRound()
   const record = !best || total < best
   if (record) localStorage.setItem(BEST, String(total))
   $('e-title').textContent = diff < 0 ? `Lovely round, ${player}` : diff <= 3 ? `Well played, ${player}` : `You made it, ${player}`
@@ -703,7 +702,7 @@ function need(h: number, gently = false) {
 }
 
 async function boot() {
-  const best = localStorage.getItem(BEST)
+  const best = bestRound()
   if (best) $('best').textContent = `Your best round: ${best} strokes`
   screen('start')
   if ((window as { early?: boolean }).early) $<HTMLFormElement>('join').requestSubmit()
