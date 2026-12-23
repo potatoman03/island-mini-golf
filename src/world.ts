@@ -109,8 +109,15 @@ export class World {
   /** Starts every download for an island at once; safe to call early and repeatedly. */
   private fetches = new Map<string, Promise<unknown>>()
   private once<T>(key: string, get: () => Promise<T>) {
-    if (!this.fetches.has(key)) this.fetches.set(key, get())
-    return this.fetches.get(key) as Promise<T>
+    let job = this.fetches.get(key) as Promise<T> | undefined
+    if (!job) {
+      job = get().catch((e) => {
+        this.fetches.delete(key)
+        throw e
+      })
+      this.fetches.set(key, job)
+    }
+    return job
   }
   prefetch(h: number) {
     return this.once(`island${h}`, () =>

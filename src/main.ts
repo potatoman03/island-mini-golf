@@ -159,7 +159,7 @@ function go(m: Mode) {
 function tee() {
   go('play')
   void world.sharpen(hole).catch(() => {})
-  if (hole < HOLES.length) void need(hole + 1, true)
+  if (hole < HOLES.length) need(hole + 1, true).catch(() => {})
   const d = isl().course.d
   hint(hole === 1 && !seen.has('putt') ? 'Pull back on the ball, then let go' : null)
   toast(`${d.name}, par ${d.par}`, 1700)
@@ -775,7 +775,7 @@ async function boot() {
   b.disabled = false
   b.textContent = 'Play'
   if (wanted) void begin()
-  void world.loadExtras()
+  world.loadExtras().catch(() => {})
 }
 boot().catch((e) => {
   console.error(e)
