@@ -1,0 +1,8 @@
+node_modules
+dist
+blender/build
+blender/raw
+__pycache__
+.vercel
+*.blend1
+*.log

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f3b27a" />
+    <title>Skylinks: mini golf in the clouds</title>
+    <meta name="description" content="Three floating islands, one little ball. Pull back, let go, and play mini golf in your browser." />
+    <meta property="og:title" content="Skylinks: mini golf in the clouds" />
+    <meta property="og:description" content="Three floating islands, one little ball. Pull back, let go." />
+    <meta property="og:image" content="/og.jpg" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  </head>
+  <body data-screen="loading">
+    <canvas id="game" tabindex="0" aria-label="Mini golf course. Pull back from the ball and let go to putt. With a keyboard, use left and right to aim, up and down for power, and space to putt."></canvas>
+
+    <main id="start" class="screen">
+      <h1>Skylinks</h1>
+      <p class="lede">Mini golf across three islands in the sky.</p>
+      <form id="join">
+        <label for="name">Name on the scorecard</label>
+        <div class="row">
+          <input id="name" maxlength="14" autocomplete="nickname" placeholder="Your name" enterkeyhint="go" />
+          <button id="play" class="btn" disabled>Loading</button>
+        </div>
+      </form>
+      <p id="best" class="small"></p>
+    </main>
+
+    <header id="hud">
+      <div class="plate"><b id="h-name"></b><span id="h-par"></span></div>
+      <div class="plate strokes"><b id="h-strokes">0</b><span id="h-label">strokes</span></div>
+    </header>
+    <div id="tools">
+      <button id="mute" class="icon" aria-label="Mute sound"></button>
+    </div>
+    <p id="hint"></p>
+    <div id="power" aria-hidden="true"><i></i></div>
+    <div id="toast" role="status"></div>
+
+    <section id="done" class="sheet" aria-live="polite">
+      <h2 id="d-title"></h2>
+      <p id="d-text"></p>
+      <button id="next" class="btn"></button>
+    </section>
+
+    <main id="end" class="screen">
+      <div class="card">
+        <h2 id="e-title"></h2>
+        <p id="e-text"></p>
+        <table>
+          <thead><tr><th scope="col">Island</th><th scope="col">Par</th><th scope="col">Strokes</th></tr></thead>
+          <tbody id="e-rows"></tbody>
+          <tfoot id="e-foot"></tfoot>
+        </table>
+        <div class="row">
+          <button id="again" class="btn">Play again</button>
+          <button id="share" class="btn quiet">Share score</button>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
