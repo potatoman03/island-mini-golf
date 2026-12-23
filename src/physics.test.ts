@@ -130,6 +130,7 @@ describe('geysers', () => {
       expect(t - start).toBeCloseTo(wait, 1)
       while (b.phase !== 'rest' && b.phase !== 'lost' && t < start + 20) b.step((t += DT))
       expect(b.phase).toBe('rest')
+      expect(b.hits.filter((h) => h.kind === 'geyser')).toHaveLength(1)
       expect(b.z).toBeGreaterThan(c.laneZ(...g.target) - 0.6)
     }
   })

@@ -68,7 +68,8 @@ export const ventAt = (gs: Geyser[] | undefined, x: number, y: number) => gs?.fi
 export function stepGadgets(b: Ball, k: Gadgets, t: number) {
   const { c } = b
   const vent = ventAt(k.geysers, b.x, b.y)
-  if (vent >= 0 && b.z - R < c.laneZ(b.x, b.y) + 0.5) {
+  const rising = b.phase === 'air' && b.vz > 0
+  if (vent >= 0 && !rising && b.z - R < c.laneZ(b.x, b.y) + 0.5) {
     const g = k.geysers![vent]
     if (geyserPose(g, t).on) {
       const [tx, ty] = g.target, up = Math.sqrt(2 * G * (g.apex - b.z))
