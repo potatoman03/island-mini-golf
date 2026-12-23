@@ -778,10 +778,12 @@ def bake(direct, indirect):
     return a.reshape(LM, LM, 4)[..., :3].copy()
 
 
+cliff.hide_render = True  # near the ends of a deep gorge the cliff folds over the ground and would bake it black
 sun.hide_render = True
 sky = bake(True, True)
 sun.hide_render = False
 bounce = bake(False, True)
+cliff.hide_render = False
 bounce -= 0  # sun + sky bounce; the sky's own second bounce is negligible
 light = np.clip(sky * 0.85 + bounce * 0.9, 0, 2) / 2
 blur = []
