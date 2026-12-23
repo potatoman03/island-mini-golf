@@ -307,7 +307,7 @@ export class World {
 
     this.scene.add(group)
     const isl: Island = { ground: groundMat as THREE.MeshLambertMaterial, course, group, movers, bumpers, barrel, flag, ride }
-    if (data.gadgets) isl.gadgets = new GadgetView(group, course, g.scene, bumpers, movers, this.glow, plain)
+    if (data.gadgets) isl.gadgets = new GadgetView(group, course, g.scene, bumpers, movers, this.glow, plain, seeThrough)
     this.islands[h - 1] = isl
     return isl
   }

@@ -103,6 +103,7 @@ export class GadgetView {
     movers: THREE.Object3D[],
     private glow: THREE.Texture,
     private plain: THREE.Material,
+    private seeThrough: THREE.Material,
   ) {
     const d = c.d, k = d.gadgets!, parts = new Map<string, THREE.BufferGeometry>(), found: THREE.Mesh[] = []
     const flume = flumeMaterial()
@@ -128,8 +129,8 @@ export class GadgetView {
       parts.set(o.name.slice(5), g)
       o.removeFromParent()
     }
-    const part = (n: string) => {
-      const m = new THREE.Mesh(parts.get(n)!, plain)
+    const part = (n: string, mat = plain) => {
+      const m = new THREE.Mesh(parts.get(n)!, mat)
       m.castShadow = m.receiveShadow = true
       return m
     }
@@ -150,7 +151,7 @@ export class GadgetView {
       this.put(tilt, f.x, f.y, c.laneZ(f.x, f.y) + 0.02)
       this.flippers.push(m)
     }
-    if (k.gate) this.gate = this.put(part('portcullis'), k.gate.x, k.gate.y, c.laneZ(k.gate.x, k.gate.y))
+    if (k.gate) this.gate = this.put(part('portcullis', seeThrough), k.gate.x, k.gate.y, c.laneZ(k.gate.x, k.gate.y))
     if (k.doors) {
       const { doors } = k, shape = doorway(0.72, 1.12)
       for (const x of doors.xs) {
@@ -183,11 +184,11 @@ export class GadgetView {
   private put<T extends THREE.Object3D>(o: T, x: number, y: number, z: number) {
     o.position.set(x, z, -y)
     this.group.add(o)
-    if ((o instanceof THREE.Mesh || o instanceof THREE.Sprite) && o.material !== this.plain) this.own.push(o.material)
+    if ((o instanceof THREE.Mesh || o instanceof THREE.Sprite) && o.material !== this.plain && o.material !== this.seeThrough) this.own.push(o.material)
     return o
   }
 
-  /** Frees what only this island uses; the glow texture and the plain material are shared. */
+  /** Frees what only this island uses; the glow texture, plain and see-through materials are shared. */
   dispose() {
     this.board?.t.dispose()
     for (const m of this.own) m.dispose()
