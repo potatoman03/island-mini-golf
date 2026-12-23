@@ -1,14 +1,21 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Ball, Course, DT, type CourseData } from './physics'
+import { ridePose } from './ride'
 
 const load = (h: number) => {
   const b = readFileSync(`public/assets/height${h}.bin`)
   return new Course(JSON.parse(readFileSync(`public/assets/course${h}.json`, 'utf8')) as CourseData, b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer)
 }
 
-function play(c: Course, from: [number, number], ang: number, p: number, t0: number) {
-  const b = new Ball(c)
+/** Repeatable stand-in for Math.random. */
+function seeded(seed: number) {
+  let s = (seed * 48271) % 2147483647 || 1
+  return () => (s = (s * 16807) % 2147483647) / 2147483647
+}
+
+function play(c: Course, from: [number, number], ang: number, p: number, t0: number, rand = seeded(1)) {
+  const b = new Ball(c, rand)
   b.place(...from)
   b.shoot(Math.sin(ang), Math.cos(ang), p)
   let t = t0, tail = 0
@@ -40,6 +47,7 @@ function togo(c: Course, x: number, y: number) {
 function round(c: Course, seed: number, wobble: number) {
   let s = seed * 7919 + 1
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1
+  const luck = seeded(seed * 97)
   let at = [...c.d.tee] as [number, number], t = seed * 1.7
   for (let n = 1; n <= 15; n++) {
     let best = { score: 1e9, a: 0, p: 0 }
@@ -50,7 +58,7 @@ function round(c: Course, seed: number, wobble: number) {
       const score = b.phase === 'sunk' ? 0 : b.phase === 'lost' ? 1e6 : togo(c, b.x, b.y) + 1
       if (score < best.score) best = { score, a, p }
     }
-    const b = play(c, at, best.a + rnd() * wobble, best.p * (1 + rnd() * wobble * 2), (t += 3.1))
+    const b = play(c, at, best.a + rnd() * wobble, best.p * (1 + rnd() * wobble * 2), (t += 3.1), luck)
     if (b.phase === 'sunk') return n
     if (b.phase === 'lost') n++
     else at = [b.x, b.y]
@@ -58,7 +66,7 @@ function round(c: Course, seed: number, wobble: number) {
   return 16
 }
 
-describe.each([1, 2, 3])('hole %i', (h) => {
+describe.each([1, 2, 3, 4, 6])('hole %i', (h) => {
   const c = load(h)
   it('has a clean tee and cup', () => {
     expect(c.onLane(...c.d.tee)).toBe(true)
@@ -77,4 +85,48 @@ describe.each([1, 2, 3])('hole %i', (h) => {
     console.log(`hole ${h} par ${c.d.par}: ${n.join(' ')} avg ${avg}`)
     expect(Math.abs(avg - c.d.par)).toBeLessThan(1.6)
   }, 120000)
+})
+
+describe('hole 4 biplane', () => {
+  const c = load(4), { ride } = c.d
+  const aboard = (rand: () => number) => play(c, [ride!.board[0], ride!.board[1] - 2], 0, 0.3, 0, rand)
+  it('repeats a flight exactly when the drop is fixed', () => {
+    const [a, b] = [0, 1].map(() => aboard(seeded(5)))
+    expect([a.x, a.y, a.z]).toEqual([b.x, b.y, b.z])
+    expect(a.drop).toEqual(b.drop)
+  })
+  it('always lands on the far green, and now and then in the cup', () => {
+    const rand = seeded(11), n = 800
+    let aces = 0
+    for (let i = 0; i < n; i++) {
+      const b = aboard(rand)
+      expect(['rest', 'sunk']).toContain(b.phase)
+      expect(Math.hypot(b.x - c.d.greens[0][0], b.y - c.d.greens[0][1])).toBeLessThan(c.d.greens[0][2] + 0.2)
+      if (b.phase === 'sunk') aces++
+    }
+    console.log(`biplane: ${aces} of ${n} drops in the cup`)
+    expect(aces / n).toBeGreaterThan(0.09)
+    expect(aces / n).toBeLessThan(0.16)
+  }, 60000)
+  it('flies over the chosen spot without jumping sideways', () => {
+    const drop: [number, number] = [ride!.drop!.x + 5, ride!.drop!.y - 2]
+    expect(ridePose(ride!, ride!.release, drop).p[0]).toBeCloseTo(drop[0], 1)
+    for (let t = 0; t < ride!.release + 5; t += 1 / 60) {
+      const a = ridePose(ride!, t, drop).p, b = ridePose(ride!, t + 1 / 60, drop).p
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(0.3)
+    }
+  })
+})
+
+describe('hole 6 mine cart', () => {
+  const c = load(6), { ride } = c.d
+  it('carries the ball over the gorge, through the loop and onto the second lane', () => {
+    expect(Math.min(...ride!.path.map((p) => p[5]))).toBeLessThan(-0.95)
+    for (const p of [0.35, 0.5, 0.75, 1]) {
+      const b = play(c, [ride!.board[0], ride!.board[1] - 4], 0, p, 0)
+      expect(b.phase).toBe('rest')
+      expect(b.x).toBeGreaterThan(6)
+      expect(c.onLane(b.x, b.y)).toBe(true)
+    }
+  })
 })

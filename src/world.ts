@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { Course, moverPose, type CourseData } from './physics'
+import { RideView } from './rideview'
 import { fallsMaterial, patch, shared, skyMaterial, SUN, SUN_DIR, waterMaterial } from './shaders'
 
 export const OFFSETS = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(84, 6, -30), new THREE.Vector3(160, 11, 14)]
@@ -55,6 +56,7 @@ export interface Island {
   bumpers: { mesh: THREE.Object3D; pop: number }[]
   barrel?: THREE.Object3D
   flag: THREE.Group
+  ride?: RideView
 }
 
 export class World {
@@ -215,6 +217,7 @@ export class World {
       }
     })
     group.add(g.scene)
+    const ride = data.ride ? new RideView(data.ride, group) : undefined
     this.plant(group, data)
     this.grow(group, course, albedo)
 
@@ -257,7 +260,7 @@ export class World {
     this.mist(group, data)
 
     this.scene.add(group)
-    const isl: Island = { course, group, movers, bumpers, barrel, flag }
+    const isl: Island = { course, group, movers, bumpers, barrel, flag, ride }
     this.islands[h - 1] = isl
     return isl
   }
@@ -318,7 +321,7 @@ export class World {
     const near = [0, 0, 0], spots: number[][] = []
     for (let t = 0; t < want; t++) {
       const x = d.origin[0] + rnd() * d.size, y = d.origin[1] + rnd() * d.size, z = c.terrainZ(x, y)
-      if (z < d.level + 0.16 || z < -3 || c.onLane(x, y)) continue
+      if (z < c.waterZ(x, y) + 0.16 || z < -3 || c.onLane(x, y) || d.clearings?.some(([a, b, r]) => Math.hypot(x - a, y - b) < r)) continue
       c.nearestWall(x, y, near)
       if (near[0] < 0.42) continue
       if (Math.abs(c.terrainZ(x + 0.3, y) - z) + Math.abs(c.terrainZ(x, y + 0.3) - z) > 0.42) continue

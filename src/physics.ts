@@ -2,6 +2,8 @@
  * Mini-golf physics in course space (x right, y down the course, z up, metres).
  * The lane is a height field with curbs as 2D segments, so it is fast, deterministic and tunnel-proof.
  */
+import { HOP, pickDrop, ridePose, type RideData } from './ride'
+
 export type Pt = [number, number]
 
 export interface Mover {
@@ -48,6 +50,11 @@ export interface CourseData {
   movers: Mover[]
   solids: [number, number, number, number, number][]
   cannon: { x: number; y: number; z: number; target: Pt; apex: number; mouth: number } | null
+  ride?: RideData | null
+  /** Circles of raised ground: x, y, radius, height. Water inside them sits that much higher. */
+  /** Circles where no grass should poke through: x, y, radius. */
+  clearings?: [number, number, number][]
+  lifts?: [number, number, number, number][]
   falls: { x: number; y: number; z: number; dx: number; dy: number; w: number; drop: number }[]
   instances: Instance[]
   outline: Pt[]
@@ -57,7 +64,7 @@ export interface CourseData {
   props: [string, number, number][]
 }
 
-export type HitKind = 'wall' | 'bumper' | 'mover' | 'land' | 'cup' | 'splash' | 'oob' | 'cannon-in' | 'cannon-fire' | 'rest' | 'jump'
+export type HitKind = 'wall' | 'bumper' | 'mover' | 'land' | 'cup' | 'splash' | 'oob' | 'cannon-in' | 'cannon-fire' | 'rest' | 'jump' | 'ride-in' | 'ride-go' | 'ride-out'
 export interface Hit {
   kind: HitKind
   x: number
@@ -67,7 +74,7 @@ export interface Hit {
   index?: number
 }
 
-export type Phase = 'rest' | 'roll' | 'air' | 'cannon' | 'sunk' | 'lost'
+export type Phase = 'rest' | 'roll' | 'air' | 'cannon' | 'ride' | 'sunk' | 'lost'
 
 export const R = 0.15
 const G = 9.8
@@ -108,6 +115,13 @@ export class Course {
   laneZ = (x: number, y: number) => this.sample(this.lane, x, y)
   terrainZ = (x: number, y: number) => this.sample(this.terr, x, y)
 
+  /** Water level here; a hole's second island can sit higher than its first. */
+  waterZ(x: number, y: number) {
+    let z = this.d.level
+    for (const [lx, ly, r, up] of this.d.lifts ?? []) if (hyp(x - lx, y - ly) < r) z = this.d.level + up
+    return z
+  }
+
   onLane(x: number, y: number) {
     for (const poly of this.d.fairway) {
       let c = false
@@ -145,7 +159,7 @@ export class Course {
 
   /** Direction worth facing from here: down the lane, or at the cup when it is close. */
   guide(x: number, y: number): Pt {
-    const { cup, path, cannon } = this.d
+    const { cup, path, cannon, ride } = this.d
     const dc = hyp(cup[0] - x, cup[1] - y)
     if (dc < 6 || (cannon && y > 8)) return [cup[0] - x, cup[1] - y]
     let best = 1e9, bp = 0, bs = 0, bt = 0
@@ -158,7 +172,8 @@ export class Course {
       }
     })
     let left = 4.5
-    for (let k = bp; k < path.length; k++) {
+    const boards = ride && bp < ride.leg, last = boards ? ride.leg : path.length
+    for (let k = bp; k < last; k++) {
       const p = path[k]
       for (let i = k === bp ? bs : 0; i + 1 < p.length; i++) {
         const t0 = k === bp && i === bs ? bt : 0
@@ -170,7 +185,7 @@ export class Course {
         left -= l
       }
     }
-    const end = cannon ? [cannon.x, cannon.y] : cup
+    const end = boards ? ride.board : cannon ? [cannon.x, cannon.y] : cup
     return [end[0] - x, end[1] - y]
   }
 }
@@ -199,8 +214,14 @@ export class Ball {
   private soft = false
   private near = [0, 0, 0]
   private cool = 0
+  /** Where the ride will let go, chosen on boarding. */
+  drop: Pt | null = null
+  /** Floating down under a parachute. */
+  chute = false
+  private from = [0, 0, 0]
 
-  constructor(public c: Course) {
+  /** rand picks where the plane drops the ball; pass your own to make a shot repeatable. */
+  constructor(public c: Course, public rand: () => number = Math.random) {
     this.place(c.d.tee[0], c.d.tee[1])
   }
 
@@ -209,7 +230,7 @@ export class Ball {
     this.y = y
     this.z = this.c.laneZ(x, y) + R
     this.vx = this.vy = this.vz = this.off = this.timer = this.shot = 0
-    this.soft = false
+    this.soft = this.chute = false
     this.phase = 'rest'
   }
 
@@ -245,6 +266,7 @@ export class Ball {
     const { c } = this, { d } = c
     if (this.phase === 'rest' || this.phase === 'lost') return
     if (this.phase === 'cannon') return this.stepCannon()
+    if (this.phase === 'ride') return this.stepRide()
     if (this.phase === 'sunk') {
       const floor = d.cup[2] - 0.44 + R
       this.vz -= G * DT
@@ -310,8 +332,10 @@ export class Ball {
     }
     if (this.phase === 'air') {
       this.vz -= G * DT
+      if (this.chute) this.vz += (Math.max(this.vz, -2.9) - this.vz) * 0.03
       this.z += this.vz * DT
       if (this.z <= ground + R) {
+        this.chute = false
         const l = Math.sqrt(1 + gx * gx + gy * gy)
         const nx = -gx / l, ny = -gy / l, nz = 1 / l
         const vn = this.vx * nx + this.vy * ny + this.vz * nz
@@ -356,7 +380,16 @@ export class Ball {
       this.hit('cannon-in')
       return
     }
-    if (this.z < d.level + 0.02 && !on) {
+    const b = d.ride
+    if (b && this.z < c.laneZ(b.board[0], b.board[1]) + 1.2 && hyp(this.x - b.board[0], this.y - b.board[1]) < b.board[2]) {
+      this.phase = 'ride'
+      this.timer = 0
+      this.from = [this.x, this.y, this.z]
+      this.drop = pickDrop(b, this.rand)
+      this.hit('ride-in')
+      return
+    }
+    if (this.z < c.waterZ(this.x, this.y) + 0.02 && !on) {
       this.phase = 'lost'
       this.hit('splash', Math.abs(this.vz) + this.speed)
       return
@@ -495,6 +528,36 @@ export class Ball {
     if (q >= r || q < 1e-6) return 0
     const [sx, sy] = vel(px, py)
     return this.bounce(qx / q, qy / q, r - q, e, sx, sy)
+  }
+
+  /** Seconds since the vehicle moved off; negative while the ball is climbing aboard. */
+  get rideT() {
+    return this.timer - (this.c.d.ride?.wait ?? 0)
+  }
+
+  private stepRide() {
+    const r = this.c.d.ride!, before = this.rideT
+    this.timer += DT
+    const t = this.rideT, { p, up, f } = ridePose(r, t, this.drop)
+    const seat = [p[0] + up[0] * r.seat, p[1] + up[1] * r.seat, p[2] + up[2] * r.seat]
+    const k = Math.min(1, this.timer / HOP)
+    this.x = this.from[0] + (seat[0] - this.from[0]) * k
+    this.y = this.from[1] + (seat[1] - this.from[1]) * k
+    this.z = this.from[2] + (seat[2] - this.from[2]) * k + 4 * 0.75 * k * (1 - k)
+    this.vx = this.vy = this.vz = 0
+    if (before < 0 && t >= 0) this.hit('ride-go')
+    if (t < r.release) return
+    this.phase = 'air'
+    if (this.drop) {
+      ;[this.x, this.y] = this.drop
+      this.z = p[2] - 0.2
+      this.chute = true
+    } else {
+      this.vx = f[0] * r.exit
+      this.vy = f[1] * r.exit
+      this.vz = 1.6
+    }
+    this.hit('ride-out')
   }
 
   private stepCannon() {

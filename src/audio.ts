@@ -97,6 +97,47 @@ export class Audio {
     this.tone(150, 34, 0.55, 0.8)
     this.hiss(420, 0.5, 0.5, 0.7, 'lowpass')
   }
+  /** The ball hopping aboard. */
+  pop() {
+    this.tone(320, 760, 0.14, 0.28, 'triangle')
+    this.tone(620, 930, 0.1, 0.16, 'sine', 0.55)
+  }
+  /** Sputtering propeller that fades as the plane leaves. */
+  engine(dur: number) {
+    const c = this.ctx
+    if (!c) return
+    const t = c.currentTime, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain()
+    o.type = 'sawtooth'
+    o.frequency.setValueAtTime(46, t)
+    o.frequency.linearRampToValueAtTime(92, t + 1.4)
+    o.frequency.linearRampToValueAtTime(82, t + dur)
+    f.type = 'lowpass'
+    f.frequency.value = 520
+    l.type = 'square'
+    l.frequency.setValueAtTime(11, t)
+    l.frequency.linearRampToValueAtTime(23, t + 1.4)
+    lg.gain.value = 0.035
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.linearRampToValueAtTime(0.11, t + 0.4)
+    g.gain.setValueAtTime(0.11, t + dur - 1.6)
+    g.gain.linearRampToValueAtTime(0.0001, t + dur)
+    l.connect(lg).connect(g.gain)
+    // The flutter would leak through a closed gain, so everything passes a second one that shuts.
+    const end = c.createGain()
+    end.gain.setValueAtTime(1, t + dur - 1)
+    end.gain.linearRampToValueAtTime(0, t + dur)
+    o.connect(f).connect(g).connect(end).connect(this.out)
+    for (const q of [o, l]) {
+      q.start(t)
+      q.stop(t + dur)
+    }
+  }
+  /** Chain lift clicks, then the rush down. */
+  rails(dur: number) {
+    for (let t = 0; t < dur * 0.45; t += 0.16) this.tone(210, 150, 0.05, 0.11, 'square', t)
+    this.hiss(520, 0.8, dur * 0.6, 0.3, 'bandpass', dur * 0.45)
+    for (let t = dur * 0.48; t < dur; t += 0.09) this.tone(130, 90, 0.05, 0.13, 'triangle', t)
+  }
   whoosh() {
     this.hiss(800, 1.2, 0.8, 0.22)
     this.tone(260, 780, 0.45, 0.1)
