@@ -308,15 +308,24 @@ export class World {
 
   /** Swaps in the sharp ground texture for the hole being played, and only that one, to keep memory low. */
   private sharp = 0
+  private soften?: () => void
   async sharpen(h: number) {
     if (this.sharp === h || !this.islands[h - 1]) return
     this.sharp = h
+    this.soften?.()
+    this.soften = undefined
     const isl = this.islands[h - 1], t = await texture(`albedo${h}_${this.lite ? 'md' : 'hd'}.webp`)
     if (this.sharp !== h || this.islands[h - 1] !== isl) return t.dispose()
     t.anisotropy = isl.ground.map!.anisotropy
     this.renderer.initTexture(t)
-    isl.ground.map!.dispose()
+    const base = isl.ground.map!
+    base.dispose()
     isl.ground.map = t
+    // three.js uploads the lighter texture again the next time it is drawn.
+    this.soften = () => {
+      t.dispose()
+      isl.ground.map = base
+    }
   }
 
   /** Frees an island the player has left behind. Kit geometry is shared, so it stays. */
