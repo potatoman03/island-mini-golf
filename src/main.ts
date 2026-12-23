@@ -4,6 +4,7 @@ import './style.css'
 import './leaderboard.css'
 import * as THREE from 'three'
 import { Audio } from './audio'
+import { gateLift, geyserPose, ventAt } from './gadgets'
 import { finishRound } from './leaderboard'
 import { Ball, DT, R, type Hit } from './physics'
 import { HOLES, PAR } from './holes'
@@ -119,8 +120,9 @@ function setHole(h: number) {
   strokes = 0
   sunkFor = lostFor = -1
   yaw = face()
-  pitch = 0.5
-  zoom = 1
+  pitch = isl().course.d.gadgets?.pitch ?? 0.5
+  zoom = isl().course.d.gadgets?.zoom ?? 1
+  isl().gadgets?.reset()
   world.focus(h)
   show.clear()
   hud()
@@ -355,9 +357,30 @@ addEventListener('keydown', (e) => {
 })
 
 /* ---------------------------------------------------------------- simulation */
+/** Sounds and puffs of the timed machines near the ball. */
+let machineT = 0
+function machinery(dt: number) {
+  const { gadgets: k } = isl().course.d, was = machineT
+  machineT = simT
+  if (mode !== 'play' || !k) return
+  const near = (g: { x: number; y: number }, r: number) => Math.hypot(ball.x - g.x, ball.y - g.y) < r
+  for (const g of k.geysers ?? []) {
+    const { soon } = geyserPose(g, simT)
+    toWorld(g.x, g.y, isl().course.laneZ(g.x, g.y) + 0.2, tmp)
+    show.keep('vent', tmp, soon * 0.8, dt)
+    if (soon > 0 && geyserPose(g, was).soon === 0 && near(g, 7)) show.play('geyser-warn', tmp)
+  }
+  if (k.gate && near(k.gate, 12)) {
+    const moving = (t: number) => Math.sign(gateLift(k.gate!, t) - gateLift(k.gate!, t - DT))
+    toWorld(k.gate.x, k.gate.y, isl().course.laneZ(k.gate.x, k.gate.y) + 0.3, tmp)
+    if (moving(simT) && !moving(was)) show.play(moving(simT) > 0 ? 'gate-open' : 'gate-close', tmp)
+  }
+}
+
 function onHit(h: Hit) {
   toWorld(h.x, h.y, h.z, tmp)
-  show.hit(h, tmp, { mover: h.kind === 'mover' ? isl().course.d.movers[h.index!]?.kind : undefined, sand: isl().course.inSand(h.x, h.y) })
+  if (h.kind === 'bumper' && isl().gadgets?.score(100)) show.play('pinball', tmp)
+  else show.hit(h, tmp, { mover: h.kind === 'mover' ? isl().course.d.movers[h.index!]?.kind : undefined, sand: isl().course.inSand(h.x, h.y) })
   switch (h.kind) {
     case 'bumper':
       isl().bumpers[h.index!].pop = 1
@@ -393,7 +416,31 @@ function onHit(h: Hit) {
       yaw = Math.atan2(camLook.x - camPos.x, camPos.z - camLook.z)
       turn = wrap(face() - yaw)
       break
+    case 'geyser':
+      aim = null
+      keyAim.on = false
+      show.play('geyser', tmp)
+      navigator.vibrate?.(40)
+      turnTo(...isl().course.guide(...isl().course.d.gadgets!.geysers![h.index!].target))
+      break
+    case 'flipper':
+      isl().gadgets?.score(250)
+      show.play('flipper', tmp)
+      break
+    case 'gate':
+      aim = null
+      keyAim.on = false
+      break
+    case 'door-in':
+      show.play('magic-door', tmp)
+      toast(h.power > 0 ? 'Golden door!' : 'The long way round')
+      break
+    case 'door-out':
+      show.play('magic-arrive', tmp)
+      turnTo(...isl().course.guide(ball.x, ball.y))
+      break
     case 'rest': {
+      if (ventAt(isl().course.d.gadgets?.geysers, ball.x, ball.y) >= 0) toast('Hold tight!')
       const target = face()
       if (Math.abs(wrap(target - yaw)) > 0.25) turn = wrap(target - yaw)
       if (hole === 1 && strokes === 1 && !seen.has('look')) {
@@ -405,6 +452,7 @@ function onHit(h: Hit) {
   }
 }
 let turn = 0
+const turnTo = (x: number, y: number) => (turn = wrap(Math.atan2(x, y) - yaw))
 function penalty() {
   strokes++
   hud()
@@ -643,7 +691,7 @@ function frame(now: number) {
   }
 
   world.ball.position.copy(ballW)
-  world.ball.visible = ball.phase !== 'lost' && !(ball.phase === 'cannon' && ball.z > 0.55)
+  world.ball.visible = ball.phase !== 'lost' && ball.phase !== 'door' && !(ball.phase === 'cannon' && ball.z > 0.55)
   shared.uBall.value.copy(ballW)
   shared.uSee.value += ((mode === 'play' ? 1 : 0) - shared.uSee.value) * Math.min(1, dt * 4)
   for (const i of world.islands) {
@@ -671,6 +719,7 @@ function frame(now: number) {
     $('power').classList.remove('on')
   }
   world.update(simT, dt, camera, camLook)
+  machinery(dt)
   show.step(dt, ball, ballW, mode === 'play', camera)
   renderer.render(world.scene, camera)
   if (mode === 'end' && cardAt && modeT > cardAt) {

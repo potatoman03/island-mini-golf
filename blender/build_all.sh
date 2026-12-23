@@ -5,6 +5,6 @@ cd "$(dirname "$0")"
 B="${BLENDER:-$HOME/tools/blender/blender}"
 mkdir -p raw build
 "$B" -b --python build_kit.py -- "$PWD/raw"
-for h in 1 2 3 4 6; do "$B" -b --python build_island.py -- "$h" "$PWD/raw"; done
+for h in 1 2 3 4 5 6 7 8; do "$B" -b --python build_island.py -- "$h" "$PWD/raw"; done
 "$B" -b --python build_sky.py -- "$PWD/raw"
 ./pack.sh

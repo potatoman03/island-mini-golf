@@ -46,12 +46,14 @@ The server checks names and scores, but the game runs in the player's browser, s
 | Path | What it does |
 | --- | --- |
 | `blender/courses.py` | Hole layouts and obstacle timing |
+| `blender/courses_magic.py`, `blender/props_magic.py` | Layouts and models for holes 5, 7 and 8 |
 | `blender/props.py`, `build_kit.py` | Windmill, cottage, lighthouse, trees, flowers, obstacles |
 | `blender/build_island.py` | Terrain, cliffs, curbs, planting, and light baked in Cycles |
 | `blender/build_sky.py` | Volumetric clouds |
 | `blender/pack.sh`, `simplify.mjs`, `split_kit.mjs` | Shrinks the exports into `src/assets` |
 | `src/holes.ts` | Hole order, pars and where each island floats; the leaderboard server reads it too |
 | `blender/rides.py`, `props_rides.py` | Timed paths, vehicles and scenery for the biplane and mine cart |
+| `src/gadgets.ts`, `src/gadgets-view.ts` | Geysers, flippers, castle gate and magic doors: rules and looks |
 | `src/physics.ts` | Ball physics |
 | `src/ride.ts`, `rideview.ts` | Vehicles that carry the ball, and the camera that follows them |
 | `src/world.ts`, `shaders.ts` | Three.js scene, water, grass, sky |

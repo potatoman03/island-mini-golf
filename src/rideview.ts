@@ -8,7 +8,7 @@ const smooth = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k 
 const axis = (v: number[], out: THREE.Vector3) => out.set(v[0], v[2], -v[1])
 
 export class RideView {
-  private car = new THREE.Group()
+  car = new THREE.Group()
   private prop?: THREE.Object3D
   private chute?: THREE.Object3D
   /** Seconds along the path; zero is parked. */

@@ -11,7 +11,7 @@ for (const n of doc.getRoot().listNodes()) {
   const mesh = n.getMesh()
   if (!mesh) continue
   // Water keeps every vertex: its depth and foam are stored on them.
-  if (/^(water|falls)/.test(n.getName())) continue
+  if (/^(water|falls|flume)/.test(n.getName())) continue
   const { min, max } = getBounds(n)
   const size = Math.max(...max.map((v, i) => v - min[i]))
   const name = n.getName()

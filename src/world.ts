@@ -1,14 +1,13 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { GadgetView } from './gadgets-view'
 import { HOLES } from './holes'
 import { Course, moverPose, type CourseData } from './physics'
 import { RideView } from './rideview'
 import { fallsMaterial, patch, shared, skyMaterial, SUN, SUN_DIR, waterMaterial } from './shaders'
 
 export const OFFSETS = HOLES.map((h) => new THREE.Vector3(...h.at))
-/** The number a hole's asset files carry. */
-const num = (h: number) => HOLES[h - 1].file ?? h
 /** Course space (z up) to three.js space (y up). */
 export const v3 = (x: number, y: number, z: number, out = new THREE.Vector3()) => out.set(x, z, -y)
 
@@ -63,6 +62,7 @@ export interface Island {
   barrel?: THREE.Object3D
   flag: THREE.Group
   ride?: RideView
+  gadgets?: GadgetView
 }
 
 export class World {
@@ -126,11 +126,11 @@ export class World {
   prefetch(h: number) {
     return this.once(`island${h}`, () =>
       Promise.all([
-        fetch(url(`course${num(h)}.json`)).then((r) => r.json()) as Promise<CourseData>,
-        fetch(url(`height${num(h)}.bin`)).then((r) => r.arrayBuffer()),
-        gltf.loadAsync(url(`island${num(h)}.glb`)),
-        texture(`albedo${num(h)}.webp`),
-        texture(`light${num(h)}.webp`),
+        fetch(url(`course${h}.json`)).then((r) => r.json()) as Promise<CourseData>,
+        fetch(url(`height${h}.bin`)).then((r) => r.arrayBuffer()),
+        gltf.loadAsync(url(`island${h}.glb`)),
+        texture(`albedo${h}.webp`),
+        texture(`light${h}.webp`),
       ]),
     )
   }
@@ -307,6 +307,7 @@ export class World {
 
     this.scene.add(group)
     const isl: Island = { ground: groundMat as THREE.MeshLambertMaterial, course, group, movers, bumpers, barrel, flag, ride }
+    if (data.gadgets) isl.gadgets = new GadgetView(group, course, g.scene, bumpers, movers, this.glow, plain)
     this.islands[h - 1] = isl
     return isl
   }
@@ -319,7 +320,7 @@ export class World {
     this.sharp = h
     this.soften?.()
     this.soften = undefined
-    const isl = this.islands[h - 1], t = await texture(`albedo${num(h)}_${this.lite ? 'md' : 'hd'}.webp`)
+    const isl = this.islands[h - 1], t = await texture(`albedo${h}_${this.lite ? 'md' : 'hd'}.webp`)
     if (this.sharp !== h || this.islands[h - 1] !== isl) return t.dispose()
     t.anisotropy = isl.ground.map!.anisotropy
     this.renderer.initTexture(t)
@@ -461,6 +462,7 @@ export class World {
           o.scale.set(1 + k, 1 - k, 1)
         }
       })
+      isl.gadgets?.update(t)
       for (const b of isl.bumpers) {
         b.pop = Math.max(0, b.pop - dt * 2.4)
         const k = Math.sin(b.pop * 18) * b.pop * 0.35
