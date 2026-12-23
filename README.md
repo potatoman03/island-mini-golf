@@ -1,6 +1,6 @@
 # Skylinks
 
-3D mini golf across three floating islands at golden hour. It runs entirely in the browser, and every island, tree, windmill and snail is sculpted in Blender.
+3D mini golf across floating islands at golden hour. It runs entirely in the browser, and every island, tree, windmill and snail is sculpted in Blender.
 
 ![Windmill Meadow](public/og.jpg)
 
