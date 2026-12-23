@@ -381,6 +381,18 @@ function onHit(h: Hit) {
     case 'cannon-fire':
       navigator.vibrate?.(60)
       break
+    case 'ride-in':
+      show.play(isl().course.d.ride!.kind === 'plane' ? 'plane-catch' : 'cart-board', tmp)
+      navigator.vibrate?.(20)
+      hint(isl().course.d.ride!.kind === 'plane' ? 'All aboard! Where will it land?' : 'Hold on tight!')
+      break
+    case 'ride-out':
+      hint(null)
+      show.play(ball.drop ? 'plane-drop' : 'cart-bump', tmp)
+      if (ball.drop) toast('Special delivery!', 1500)
+      yaw = Math.atan2(camLook.x - camPos.x, camPos.z - camLook.z)
+      turn = wrap(face() - yaw)
+      break
     case 'rest': {
       const target = face()
       if (Math.abs(wrap(target - yaw)) > 0.25) turn = wrap(target - yaw)
@@ -471,6 +483,14 @@ function drawAim() {
 
 function follow(dt: number, snap = false) {
   const tall = innerHeight > innerWidth
+  if (isl().ride?.film(ball, wantPos, wantLook, tall, dt)) {
+    wantPos.sub(OFFSETS[hole - 1])
+    wantPos.y = Math.max(wantPos.y, ball.c.terrainZ(wantPos.x, -wantPos.z) + 1.2)
+    wantPos.add(OFFSETS[hole - 1])
+    camPos.lerp(wantPos, 1 - Math.exp(-dt * 6))
+    camLook.lerp(wantLook, 1 - Math.exp(-dt * 9))
+    return
+  }
   const d = (tall ? 8.6 : 7.6) * zoom + Math.min(3.5, ball.speed * 0.25) + (ball.phase === 'air' ? Math.max(0, ball.z - 1.5) * 0.35 : 0)
   if (turn && !drag) {
     const s = turn * Math.min(1, dt * 3.2)
@@ -628,6 +648,8 @@ function frame(now: number) {
   shared.uSee.value += ((mode === 'play' ? 1 : 0) - shared.uSee.value) * Math.min(1, dt * 4)
   for (const i of world.islands) {
     if (!i) continue
+    i.ride?.update(i === isl() ? ball : null, dt)
+    if (i.ride?.moving) show.keep(i.ride.sound, i.ride.car.getWorldPosition(tmp), 1, dt)
     const near = i === isl() && ball && Math.hypot(ball.x - i.course.d.cup[0], ball.y - i.course.d.cup[1]) < 1.6 && mode === 'play' && ball.phase !== 'air'
     i.flag.children[0].position.y += ((near ? 1.1 : 0) - i.flag.children[0].position.y) * Math.min(1, dt * 6)
     i.flag.children[1].position.y = 2.17 + i.flag.children[0].position.y

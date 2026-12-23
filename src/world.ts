@@ -3,9 +3,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { HOLES } from './holes'
 import { Course, moverPose, type CourseData } from './physics'
+import { RideView } from './rideview'
 import { fallsMaterial, patch, shared, skyMaterial, SUN, SUN_DIR, waterMaterial } from './shaders'
 
 export const OFFSETS = HOLES.map((h) => new THREE.Vector3(...h.at))
+/** The number a hole's asset files carry. */
+const num = (h: number) => HOLES[h - 1].file ?? h
 /** Course space (z up) to three.js space (y up). */
 export const v3 = (x: number, y: number, z: number, out = new THREE.Vector3()) => out.set(x, z, -y)
 
@@ -59,6 +62,7 @@ export interface Island {
   bumpers: { mesh: THREE.Object3D; pop: number }[]
   barrel?: THREE.Object3D
   flag: THREE.Group
+  ride?: RideView
 }
 
 export class World {
@@ -122,11 +126,11 @@ export class World {
   prefetch(h: number) {
     return this.once(`island${h}`, () =>
       Promise.all([
-        fetch(url(`course${h}.json`)).then((r) => r.json()) as Promise<CourseData>,
-        fetch(url(`height${h}.bin`)).then((r) => r.arrayBuffer()),
-        gltf.loadAsync(url(`island${h}.glb`)),
-        texture(`albedo${h}.webp`),
-        texture(`light${h}.webp`),
+        fetch(url(`course${num(h)}.json`)).then((r) => r.json()) as Promise<CourseData>,
+        fetch(url(`height${num(h)}.bin`)).then((r) => r.arrayBuffer()),
+        gltf.loadAsync(url(`island${num(h)}.glb`)),
+        texture(`albedo${num(h)}.webp`),
+        texture(`light${num(h)}.webp`),
       ]),
     )
   }
@@ -259,6 +263,7 @@ export class World {
       }
     })
     group.add(g.scene)
+    const ride = data.ride ? new RideView(data.ride, group) : undefined
     this.plant(group, data)
     this.grow(group, course, albedo)
 
@@ -301,7 +306,7 @@ export class World {
     this.mist(group, data)
 
     this.scene.add(group)
-    const isl: Island = { ground: groundMat as THREE.MeshLambertMaterial, course, group, movers, bumpers, barrel, flag }
+    const isl: Island = { ground: groundMat as THREE.MeshLambertMaterial, course, group, movers, bumpers, barrel, flag, ride }
     this.islands[h - 1] = isl
     return isl
   }
@@ -314,7 +319,7 @@ export class World {
     this.sharp = h
     this.soften?.()
     this.soften = undefined
-    const isl = this.islands[h - 1], t = await texture(`albedo${h}_${this.lite ? 'md' : 'hd'}.webp`)
+    const isl = this.islands[h - 1], t = await texture(`albedo${num(h)}_${this.lite ? 'md' : 'hd'}.webp`)
     if (this.sharp !== h || this.islands[h - 1] !== isl) return t.dispose()
     t.anisotropy = isl.ground.map!.anisotropy
     this.renderer.initTexture(t)
@@ -405,7 +410,7 @@ export class World {
     const near = [0, 0, 0], spots: number[][] = []
     for (let t = 0; t < want; t++) {
       const x = d.origin[0] + rnd() * d.size, y = d.origin[1] + rnd() * d.size, z = c.terrainZ(x, y)
-      if (z < d.level + 0.16 || z < -3 || c.onLane(x, y)) continue
+      if (z < c.waterZ(x, y) + 0.16 || z < -3 || c.onLane(x, y) || d.clearings?.some(([a, b, r]) => Math.hypot(x - a, y - b) < r)) continue
       c.nearestWall(x, y, near)
       if (near[0] < 0.42) continue
       if (Math.abs(c.terrainZ(x + 0.3, y) - z) + Math.abs(c.terrainZ(x, y + 0.3) - z) > 0.42) continue

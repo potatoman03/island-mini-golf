@@ -1,6 +1,6 @@
 # Skylinks
 
-3D mini golf across three floating islands at golden hour. It runs entirely in the browser, and every island, tree, windmill and snail is sculpted in Blender.
+3D mini golf across floating islands at golden hour. It runs entirely in the browser, and every island, tree, windmill and snail is sculpted in Blender.
 
 ![Windmill Meadow](public/og.jpg)
 
@@ -9,6 +9,8 @@
 | Windmill Meadow | 3 | Turning windmill sails, a banked corner, a bridge over the stream |
 | Cascade Gorge | 5 | A swinging log, a ramp jump over the gorge, a spinner, a cannon up to the green |
 | Sunset Point | 2 | A downhill lane and a giant snail in no hurry |
+| Airmail Bay | 3 | A biplane that flies the ball to another island and parachutes it down somewhere on the green |
+| Runaway Mine | 4 | A swinging log, then a mine cart over the gorge and through a loop |
 
 ## How to play
 
@@ -49,7 +51,9 @@ The server checks names and scores, but the game runs in the player's browser, s
 | `blender/build_sky.py` | Volumetric clouds |
 | `blender/pack.sh`, `simplify.mjs`, `split_kit.mjs` | Shrinks the exports into `src/assets` |
 | `src/holes.ts` | Hole order, pars and where each island floats; the leaderboard server reads it too |
+| `blender/rides.py`, `props_rides.py` | Timed paths, vehicles and scenery for the biplane and mine cart |
 | `src/physics.ts` | Ball physics |
+| `src/ride.ts`, `rideview.ts` | Vehicles that carry the ball, and the camera that follows them |
 | `src/world.ts`, `shaders.ts` | Three.js scene, water, grass, sky |
 | `src/share.ts` | Scorecard picture and sharing |
 | `src/main.ts` | Controls, camera, game flow |

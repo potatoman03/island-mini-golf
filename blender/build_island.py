@@ -22,10 +22,13 @@ from shapely.ops import unary_union
 
 import model
 import props
+import props_rides
+import rides
 from courses import CUP_R, HOLES
 from model import PAL, Model, lin, mix
 
 HOLE, OUT = int(sys.argv[-2]), sys.argv[-1]
+DRAFT = bool(os.environ.get("DRAFT"))  # skip the slow bakes while shaping a hole
 H = HOLES[HOLE]
 os.makedirs(OUT, exist_ok=True)
 rng = random.Random(H["seed"])
@@ -39,6 +42,10 @@ THEMES = dict(
                 leaves=["#e0862f", "#eaa83a", "#cf5b33", "#b9ad3f", "#d9742c"], pines=["#5a8443", "#6b8f48"], rock="#a3836c"),
     sunset=dict(grass=("#79a94a", "#9fbf59", "#5a8f49"), fair=("#86c450", "#76b447"), green=("#a0d65f", "#93ca57"),
                 leaves=["#f0a0b5", "#f4b6c2", "#e88aa6", "#8fb647", "#f7c9b0"], pines=["#4a8a58", "#5b9860"], rock="#ab8d80"),
+    bay=dict(grass=("#79b944", "#a2d056", "#5aa04a"), fair=("#86c945", "#74bb3f"), green=("#a3dc58", "#92cf50"), shore=("#efdba9", 1.9),
+             leaves=["#5fa844", "#79b94a", "#f08a9c", "#f6b74f", "#ee6f5b"], pines=["#4a9464", "#57a06c"], rock="#cdb08a"),
+    canyon=dict(grass=("#a5a84a", "#bdb458", "#87953f"), fair=("#8fc445", "#7fb53d"), green=("#aad858", "#9acb4d"), shore=("#dd9a60", 1.1), dirt="#d9925a",
+                leaves=["#8f9c46", "#a7ab52", "#c9a545", "#d98b45", "#7b9148"], pines=["#5f8f5a", "#6f9a5c"], rock="#c67347"),
 )
 TH = THEMES[H["palette"]]
 
@@ -144,22 +151,43 @@ turf = fair.difference(bridge) if H["bridges"] else fair
 
 foot = [Point(x, y).buffer(props.FOOTPRINT.get(n, 0.8) * s) for n, x, y, _, s in H["props"]]
 base = unary_union([fair.buffer(1.0)] + foot + [Point(p["x"], p["y"]).buffer(p["rx"]) for p in H["ponds"]])
+if H.get("ride", {}).get("kind") == "cart":  # keep solid ground under the trestles
+    base = base.union(LineString([p[:2] for p in H["ride"]["climb"] + H["ride"]["out"]]).buffer(0.8))
 outline = base.buffer(H["margin"], 16).buffer(3).buffer(-3 - 0.8)
-outline = Polygon(max(polys(outline), key=lambda g: g.area).exterior)
-L = outline.exterior.length
-ring = []
-n = int(L / 0.32)
-for i in range(n):
-    p = outline.exterior.interpolate(i / n * L)
-    q = outline.exterior.interpolate((i / n * L + 0.5) % L)
-    d = np.array([q.x - p.x, q.y - p.y])
-    d /= np.hypot(*d) + 1e-9
-    k = 0.75 * noise.fractal(Vector((p.x * 0.16, p.y * 0.16, HOLE)), 1, 2, 3) + 0.16 * noise.noise(Vector((p.x * 0.9, p.y * 0.9, 5)))
-    ring.append((p.x + d[1] * k, p.y - d[0] * k))
-outline = Polygon(ring).buffer(0)
-ring = np.array(outline.exterior.coords)[:-1]
-if outline.exterior.is_ccw is False:
-    ring = ring[::-1]
+
+
+def ragged(poly):
+    """Wobble an outline so the cliff edge looks natural."""
+    ext, pts = Polygon(poly.exterior).exterior, []
+    L = ext.length
+    n = int(L / 0.32)
+    for i in range(n):
+        p = ext.interpolate(i / n * L)
+        q = ext.interpolate((i / n * L + 0.5) % L)
+        d = np.array([q.x - p.x, q.y - p.y])
+        d /= np.hypot(*d) + 1e-9
+        k = 0.75 * noise.fractal(Vector((p.x * 0.16, p.y * 0.16, HOLE)), 1, 2, 3) + 0.16 * noise.noise(Vector((p.x * 0.9, p.y * 0.9, 5)))
+        pts.append((p.x + d[1] * k, p.y - d[0] * k))
+    return Polygon(pts).buffer(0)
+
+
+# A hole can span several separate islands: "islands" says how many outlines to keep.
+ISLES = [ragged(g) for g in sorted(polys(outline), key=lambda g: -g.area)[: H.get("islands", 1)]]
+outline = unary_union(ISLES)
+RINGS = []
+for g in ISLES:
+    c = np.array(g.exterior.coords)[:-1]
+    RINGS.append(c if g.exterior.is_ccw else c[::-1])
+ring = np.vstack(RINGS)
+
+
+def lift_at(x, y):
+    """Base height of the island under each point."""
+    h = np.zeros(np.shape(x))
+    for lx, ly, lr, up in H.get("lifts", []):
+        h = np.where(np.hypot(np.asarray(x) - lx, np.asarray(y) - ly) < lr, up, h)
+    return h
+
 
 STREAMS = []
 for st in H["streams"]:
@@ -197,11 +225,11 @@ def ground(x, y, inside=None):
     """Sculpted terrain height. Inside the lanes it is the playing surface."""
     d = dist(turf, x, y)
     hl = lane_height(x, y)
-    e = dist(outline.exterior, x, y)
-    nat = 0.12 + 0.22 * fbm(x, y, 0.16, 21)
+    e = dist(outline.boundary, x, y)
+    nat = lift_at(x, y) + 0.12 + 0.22 * fbm(x, y, 0.16, 21)
     for cx, cy, r, up in H["hills"]:
         nat = nat + up * (1 - ss(0, 1, np.hypot(x - cx, y - cy) / r))
-    width = 2.0 + 0.95 * np.abs(hl)
+    width = 2.0 + 0.95 * np.abs(hl - lift_at(x, y))
     t = ss(0.3, 1, d / width)
     mound = np.minimum(hl, 9) - 0.05
     h = mound * (1 - t) + nat * t
@@ -281,34 +309,39 @@ gmat.use_nodes = True
 ground_ob = add_mesh("ground", np.c_[ALL, Z], T, uv=uv_of(*ALL.T), mat=gmat)
 
 # --- cliff: rings shrinking towards a keel, stepped into strata
-nr = len(ring)
-rim = Z[:nr]
-cx, cy = outline.centroid.x, outline.centroid.y
 V, C, F = [], [], []
-R0 = math.sqrt(outline.area / math.pi)
-DEPTH = R0 * 1.05
 ringsN = 34
 rockc, dark, light, moss = np.array(lin(TH["rock"])), np.array(PAL["rockd"]), np.array(PAL["rockl"]), np.array(lin(TH["grass"][2]))
-for k in range(ringsN):
-    t = (k / (ringsN - 1)) ** 1.35
-    for i, (px, py) in enumerate(ring):
-        n3 = Vector((px * 0.13, py * 0.13, HOLE * 9 + t * 2.2))
-        big = noise.fractal(n3, 1, 2, 4)
-        rid = 1 - abs(noise.noise(Vector((px * 0.42, py * 0.42, t * 3 + HOLE)))) * 2
-        hgt = DEPTH * (0.8 + 0.5 * noise.noise(Vector((px * 0.1, py * 0.1, 3))))
-        sh = (1 - t) ** 0.8 * (1 - 0.1 * ss(0, 0.05, t))
-        strata = 0.03 * math.sin(t * 46 + big * 5) * ss(0.02, 0.12, t)
-        sh = sh * (1 + ss(0.02, 0.2, t) * (0.2 * big + 0.09 * rid) + strata)
-        z = rim[i] * (1 - ss(0, 0.45, t)) - hgt * t + ss(0.03, 0.2, t) * 0.7 * noise.noise(Vector((px * 0.5, py * 0.5, t * 9)))
-        V.append((cx + (px - cx) * sh, cy + (py - cy) * sh, z))
-        s = 0.5 + 0.5 * math.sin(z * 2.1 + big * 4)
-        col = rockc * (0.72 + 0.5 * s) * (1 - 0.35 * t) + light * 0.16 * max(0, rid)
-        g = float(np.clip(1.25 - t * 26 + big * 1.4, 0, 1))
-        C.append(col * (1 - g) + moss * g * 0.8)
-for k in range(ringsN - 1):
-    for i in range(nr):
-        j = (i + 1) % nr
-        F.append((k * nr + i, (k + 1) * nr + i, (k + 1) * nr + j, k * nr + j))
+start = 0
+for isle, rg in zip(ISLES, RINGS):
+    nr, v0 = len(rg), len(V)
+    rim = Z[start:start + nr]
+    start += nr
+    cx, cy = isle.centroid.x, isle.centroid.y
+    R0 = math.sqrt(isle.area / math.pi)
+    DEPTH = R0 * 1.05
+    for k in range(ringsN):
+        t = (k / (ringsN - 1)) ** 1.35
+        for i, (px, py) in enumerate(rg):
+            n3 = Vector((px * 0.13, py * 0.13, HOLE * 9 + t * 2.2))
+            big = noise.fractal(n3, 1, 2, 4)
+            rid = 1 - abs(noise.noise(Vector((px * 0.42, py * 0.42, t * 3 + HOLE)))) * 2
+            hgt = DEPTH * (0.8 + 0.5 * noise.noise(Vector((px * 0.1, py * 0.1, 3))))
+            sh = (1 - t) ** 0.8 * (1 - 0.1 * ss(0, 0.05, t))
+            strata = 0.03 * math.sin(t * 46 + big * 5) * ss(0.02, 0.12, t)
+            sh = sh * (1 + ss(0.02, 0.2, t) * (0.2 * big + 0.09 * rid) + strata)
+            z = rim[i] * (1 - ss(0, 0.45, t)) - hgt * t + ss(0.03, 0.2, t) * 0.7 * noise.noise(Vector((px * 0.5, py * 0.5, t * 9)))
+            V.append((cx + (px - cx) * sh, cy + (py - cy) * sh, z))
+            s = 0.5 + 0.5 * math.sin(z * 2.1 + big * 4)
+            col = rockc * (0.72 + 0.5 * s) * (1 - 0.35 * t) + light * 0.16 * max(0, rid)
+            g = float(np.clip(1.25 - t * 26 + big * 1.4, 0, 1))
+            C.append(col * (1 - g) + moss * g * 0.8)
+    for k in range(ringsN - 1):
+        for i in range(nr):
+            j = (i + 1) % nr
+            F.append((v0 + k * nr + i, v0 + (k + 1) * nr + i, v0 + (k + 1) * nr + j, v0 + k * nr + j))
+cx, cy = (outline.centroid.x, outline.centroid.y) if len(ISLES) == 1 else ((outline.bounds[0] + outline.bounds[2]) / 2, (outline.bounds[1] + outline.bounds[3]) / 2)
+R0 = math.sqrt(outline.area / math.pi) if len(ISLES) == 1 else SIZE * 0.4
 cliff = add_mesh("cliff", V, F, C)
 cliff.data.set_sharp_from_angle(angle=math.radians(32))
 
@@ -334,8 +367,9 @@ a, b, c = (WA[WT[:, i]] for i in range(3))
 fl = np.cross(b - a, c - a) < 0
 WT[fl] = WT[fl][:, ::-1]
 wmat = bpy.data.materials.new("Water")
-wdepth = np.clip((LEVEL - ground(*WA.T)) / 0.5, 0, 1)
-water = add_mesh("water", np.c_[WA, np.full(len(WA), LEVEL)], WT, np.c_[wdepth, wdepth, wdepth], uv_of(*WA.T), wmat)
+WL = LEVEL + lift_at(*WA.T)
+wdepth = np.clip((WL - ground(*WA.T)) / 0.5, 0, 1)
+water = add_mesh("water", np.c_[WA, WL], WT, np.c_[wdepth, wdepth, wdepth], uv_of(*WA.T), wmat)
 
 fmat = bpy.data.materials.new("Falls")
 FALLS = []
@@ -345,6 +379,7 @@ for q, fa in enumerate(H["falls"]):
     d = (p - back) / np.hypot(*(p - back))
     s = np.array([-d[1], d[0]])
     V, U, F = [], [], []
+    top = LEVEL + float(lift_at(*(p - d * 0.6)))
     rows, cols = 26, 9
     for i in range(rows):
         t = i / (rows - 1)
@@ -354,14 +389,14 @@ for q, fa in enumerate(H["falls"]):
             v = j / (cols - 1) * 2 - 1
             w = fa["w"] * (0.78 + 0.3 * t)
             c = p + d * (out + 0.16 * (1 - v * v)) + s * v * w
-            V.append((c[0], c[1], LEVEL + 0.02 - drop * (1 - 0.0 * v)))
+            V.append((c[0], c[1], top + 0.02 - drop))
             U.append((j / (cols - 1), t))
     for i in range(rows - 1):
         for j in range(cols - 1):
             k = i * cols + j
             F.append((k, k + cols, k + cols + 1, k + 1))
     add_mesh(f"falls{q}", V, F, None, U, fmat)
-    FALLS.append(dict(x=float(p[0]), y=float(p[1]), z=LEVEL, dx=float(d[0]), dy=float(d[1]), w=fa["w"], drop=fa["drop"]))
+    FALLS.append(dict(x=float(p[0]), y=float(p[1]), z=top, dx=float(d[0]), dy=float(d[1]), w=fa["w"], drop=fa["drop"]))
 
 # --- curbs: individually cut stones that follow the lane edge
 open_boxes = unary_union([box(x - hx, y - hy, x + hx, y + hy) for x, y, hx, hy in H["open_edges"]])
@@ -458,12 +493,26 @@ def gz(x, y):
 taken = []
 for i, (name, x, y, rot, s) in enumerate(H["props"]):
     m = Model(i + 40)
-    z = LEVEL - 0.02 if name == "boat" else gz(x, y)
-    m.push((x, y, z - (0.05 if name not in ("windmill", "logframe", "boat") else 0)), (0, 0, rot), s)
+    z = LEVEL + float(lift_at(x, y)) - 0.02 if name == "boat" else gz(x, y)
+    m.push((x, y, z - (0.05 if name not in ("windmill", "logframe", "boat", "runway") else 0)), (0, 0, rot), s)
     props.BUILDERS[name](m)
     m.pop()
     m.finish(f"prop_{name}", sharp=40)
     taken.append((x, y, props.FOOTPRINT.get(name, 0.8) * s))
+
+RIDE = None
+if H.get("ride"):
+    RIDE, track = rides.build(H["ride"])
+    if track is not None:
+        m = Model(77)
+        e0, e1 = H["ride"]["climb"][-1], H["ride"]["out"][0]
+        props_rides.rails(m, track, gz, ((e0[0] + e1[0]) / 2, (e0[1] + e1[1]) / 2, e0[2], H["ride"]["loop"]))
+        m.finish("prop_track", sharp=45)
+        taken += [(x, y, 0.75) for x, y, *_ in track[::12]]
+    for name, f in props_rides.VEHICLES[RIDE["kind"]].items():
+        m = Model(78)
+        f(m)
+        m.finish(name, sharp=45).location.z = 60  # parked out of sight of the light bake
 
 # ------------------------------------------------------------------ planting
 INST = []
@@ -490,7 +539,7 @@ def spot(clear, r, edge, tries=400, near=None):
             x, y = near[0] + d * math.cos(a), near[1] + d * math.sin(a)
         else:
             x, y = rng.uniform(x0, x1), rng.uniform(y0, y1)
-        if not outline.contains(Point(x, y)) or outline.exterior.distance(Point(x, y)) < edge:
+        if not outline.contains(Point(x, y)) or outline.boundary.distance(Point(x, y)) < edge:
             continue
         if fair.distance(Point(x, y)) < clear or not free(x, y, r):
             continue
@@ -501,6 +550,19 @@ def spot(clear, r, edge, tries=400, near=None):
         return x, y
     return None
 
+
+taken += H.get("clearings", [])
+m = Model(H["seed"])
+for kind, count, clear, r in H.get("decor", []):
+    for _ in range(count):
+        q = spot(clear, r, 0.7)
+        if q:
+            m.push((*q, gz(*q) - 0.04), (0, 0, 0), rng.uniform(0.8, 1.15))
+            props.BUILDERS[kind](m)
+            m.pop()
+            taken.append((*q, r))
+if H.get("decor"):
+    m.finish("prop_decor", sharp=40)
 
 area = outline.area
 TREES = ["treeA", "treeA", "treeB", "treeC", "pine", "pine"]
@@ -539,7 +601,7 @@ for st in STREAMS:
         p = st["line"].interpolate(rng.uniform(0.8, st["line"].length - 0.8))
         a = rng.uniform(0, math.tau)
         x, y = p.x + st["w"] * 1.25 * math.cos(a), p.y + st["w"] * 1.25 * math.sin(a)
-        z = gz(x, y)
+        z = gz(x, y) - float(lift_at(x, y))
         if fair.distance(Point(x, y)) < 0.55 or not free(x, y, 0.0) or not outline.contains(Point(x, y)):
             continue
         if LEVEL - 0.2 < z < LEVEL + 0.25:
@@ -549,8 +611,8 @@ for st in STREAMS:
 for p in H["ponds"]:
     for _ in range(7):
         x, y = p["x"] + rng.uniform(-0.7, 0.7) * p["rx"], p["y"] + rng.uniform(-0.7, 0.7) * p["ry"]
-        if gz(x, y) < LEVEL - 0.12 and free(x, y, 0.1) and fair.distance(Point(x, y)) > 0.6:
-            place("lily", x, y, rng.uniform(0.7, 1.2), z=LEVEL)
+        if gz(x, y) - float(lift_at(x, y)) < LEVEL - 0.12 and free(x, y, 0.1) and fair.distance(Point(x, y)) > 0.6:
+            place("lily", x, y, rng.uniform(0.7, 1.2), z=LEVEL + float(lift_at(x, y)))
 lanterns = []
 for g in polys(turf):
     ln = LineString(g.buffer(0.62).exterior.coords)
@@ -577,13 +639,21 @@ su, sv = np.meshgrid((np.arange(small) + 0.5) / small * SIZE + x0, (small - np.a
 sh = ground(su.ravel(), sv.ravel()).reshape(small, small)
 gyy, gxx = np.gradient(sh, SIZE / small)
 up = lambda a: np.asarray(Image.fromarray(a.astype(np.float32)).resize((RES, RES), Image.BICUBIC)).ravel()
+if "dirt" in TH:
+    dk = ss(-0.02, 0.3, -n1 * 0.8 + n2 * 0.45)[:, None] * 0.85
+    img = img + (lin3(TH["dirt"]) * (0.95 + 0.12 * n3[:, None]) - img) * dk
 slope = up(np.hypot(gxx, gyy))
 rockk = ss(0.95, 1.5, slope + n2 * 0.4)[:, None]
 img = img + (lin3(TH["rock"]) * (0.95 + 0.25 * n3[:, None]) - img) * rockk
 wetk = up(wetness(su.ravel(), sv.ravel())[0].reshape(small, small))
-hh = up(sh)
+hh = up(sh - lift_at(su, sv))
 sandk = (ss(0.12, -0.02, hh - LEVEL) if False else 1 - ss(-0.02, 0.14, hh - LEVEL + n2 * 0.05)) * (wetk > 0.03)
 img = img + (lin3("#d9bd86") * (0.9 + 0.15 * n3[:, None]) - img) * sandk[:, None]
+if "shore" in TH:
+    col, wide = TH["shore"]
+    ed = up(dist(outline.boundary, su.ravel(), sv.ravel()).reshape(small, small))
+    k = 1 - ss(wide - 0.35, wide + 0.25, ed + n1 * 1.5 + n2 * 0.4)
+    img = img + (lin3(col) * (0.94 + 0.12 * n3[:, None]) - img) * k[:, None]
 # Fairway: mowing stripes along the lane, checker on the green
 _, _, arc = along(fu[inside], fv[inside])
 f0, f1 = (lin3(c) for c in TH["fair"])
@@ -689,7 +759,7 @@ w.use_nodes = True
 w.node_tree.nodes["Background"].inputs[0].default_value = (0.62, 0.70, 0.95, 1)
 w.node_tree.nodes["Background"].inputs[1].default_value = 1.0
 
-LM = 1024
+LM = 64 if DRAFT else 1024
 lm = bpy.data.images.new("lm", LM, LM, float_buffer=True)
 node = nt.nodes.new("ShaderNodeTexImage")
 node.image = lm
@@ -697,7 +767,7 @@ nt.nodes.active = node
 for o in sc.objects:
     o.select_set(o is ground_ob)
 bpy.context.view_layer.objects.active = ground_ob
-sc.cycles.samples = 256
+sc.cycles.samples = 1 if DRAFT else 256
 sc.render.bake.margin = 6
 
 
@@ -708,10 +778,12 @@ def bake(direct, indirect):
     return a.reshape(LM, LM, 4)[..., :3].copy()
 
 
+cliff.hide_render = True  # near the ends of a deep gorge the cliff folds over the ground and would bake it black
 sun.hide_render = True
 sky = bake(True, True)
 sun.hide_render = False
 bounce = bake(False, True)
+cliff.hide_render = False
 bounce -= 0  # sun + sky bounce; the sky's own second bounce is negligible
 light = np.clip(sky * 0.85 + bounce * 0.9, 0, 2) / 2
 blur = []
@@ -726,7 +798,9 @@ sc.world = aow
 aow.light_settings.distance = 1.1
 sc.cycles.samples = 48
 sc.render.bake.target = "VERTEX_COLORS"
-statics = [o for o in sc.objects if o.type == "MESH" and (o.name in ("curbs", "bridge", "cliff") or o.name.startswith("prop_"))]
+statics = [o for o in sc.objects if o.type == "MESH" and (o.name in ("curbs", "bridge", "cliff") or o.name.startswith(("prop_", "ride_")))]
+if DRAFT:
+    statics = []
 for ob in statics:
     me = ob.data
     ao = me.color_attributes.new("AO", "FLOAT_COLOR", "CORNER")
@@ -745,8 +819,12 @@ for ob in statics:
     me.color_attributes.remove(me.color_attributes["AO"])
     me.color_attributes.active_color = me.color_attributes["Col"]
 
+for o in sc.objects:
+    if o.name.startswith("ride_"):
+        o.location.z = 0
+
 # ------------------------------------------------------------------ data
-CELL = 0.125
+CELL = H.get("cell", 0.125)
 nx, ny = int(SIZE / CELL) + 1, int(SIZE / CELL) + 1
 hx, hy = np.meshgrid(x0 + np.arange(nx) * CELL, y0 + np.arange(ny) * CELL)
 lane = lane_height(hx.ravel(), hy.ravel())
@@ -764,7 +842,7 @@ data = dict(
     fairway=[r3(g.exterior.coords) for g in polys(fair)],
     walls=[r3(l.coords) for l in lines(WALLS)], curbH=CURB_H, curbW=CURB_W,
     path=[r3(p) for p in H["paths"]], sand=H["sand"], greens=H["greens"], bumpers=H["bumpers"], movers=H["movers"],
-    solids=H["solids"], cannon=H.get("cannon"), falls=FALLS, instances=INST, outline=r3(ring[::3]), center=[cx, cy], radius=R0,
+    solids=H["solids"], cannon=H.get("cannon"), ride=RIDE, lifts=H.get("lifts", []), clearings=H.get("clearings", []), falls=FALLS, instances=INST, outline=r3(ring[::3]), center=[cx, cy], radius=R0,
     theme=TH, props=[[p[0], *p[1:3]] for p in H["props"]],
 )
 json.dump(data, open(os.path.join(OUT, f"course{HOLE}.json"), "w"), separators=(",", ":"))
@@ -780,6 +858,14 @@ bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"island{HOLE}.glb"), expor
 nt.links.new(tex.outputs["Color"], bs.inputs["Base Color"])
 nt.links.new(bs.outputs[0], nt.nodes["Material Output"].inputs[0])
 sc.world = w
+if RIDE:
+    p, q = Vector(RIDE["path"][0][:3]), Vector(RIDE["path"][4][:3])
+    for o in sc.objects:
+        if o.name.startswith("ride_"):
+            o.location, o.rotation_euler = p, (0, 0, math.atan2(q.y - p.y, q.x - p.x) - math.pi / 2)
+            o.hide_render = o.name == "ride_chute"
+        if o.name == "ride_prop":
+            o.location = p + Vector((0, 1.3, 0.64))
 for mv in H["movers"]:
     part = dict(rotor="sails", pendulum="log", spinner="spinner", snail="snail")[mv["kind"]]
     inst(part, (mv["x"], mv["y"], mv["z"]), (0, 0.5 if mv["kind"] == "rotor" else 0, 0))
