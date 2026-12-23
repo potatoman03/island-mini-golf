@@ -24,11 +24,10 @@
 #sound [type='range']::-moz-range-track { height: 12px; border-radius: 6px; background: linear-gradient(var(--red), var(--red)) 0 / var(--at) 100% no-repeat #e6cb9b; }
 #sound [type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -9px; border-radius: 50%; background: var(--red); border: 4px solid var(--cream); box-shadow: 0 0 0 2px var(--red); }
 #sound [type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--red); border: 4px solid var(--cream); box-shadow: 0 0 0 2px var(--red); }
-#sound.off :is(.levels, fieldset) { opacity: .55; }
+#sound.off :is(.levels, .tunes) { opacity: .55; }
 
-#sound fieldset { border: 0; margin: 0; min-width: 0; min-height: 0; flex: 0 1 auto; display: flex; flex-direction: column; padding-inline: 0; padding-top: 8px; }
-#sound legend { font-weight: 650; font-size: 1.05rem; padding: 0 24px 8px; float: left; }
-#sound .tunes { overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 18px; border-top: 2px solid #ead2a8; padding-top: 8px; clear: both; }
+#sound h3 { font: 650 1.05rem 'Figtree Variable', system-ui, sans-serif; padding-block: 8px; }
+#sound .tunes { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 18px; border-top: 2px solid #ead2a8; }
 #sound .tune { display: block; }
 #sound .tune input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; }
 #sound .tune span { display: block; padding: 8px 12px 9px; border-radius: 14px; line-height: 1.25; }
@@ -41,6 +40,5 @@
 
 @media (max-height: 560px) {
   #sound[open] { overflow-y: auto; }
-  #sound .tunes { overflow: visible; }
-  #sound fieldset { flex: none; }
+  #sound .tunes { overflow: visible; flex: none; }
 }

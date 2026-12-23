@@ -25,7 +25,7 @@ export function soundMenu(audio: Audio, button: HTMLButtonElement, closed: () =>
     <label class="switch"><span>All sound</span><input id="s-on" type="checkbox" role="switch"${s.on ? ' checked' : ''}></label>
     ${iphone ? '<p>No sound? Check that your iPhone is not on silent.</p>' : ''}
     <div class="levels">${slider('music', 'Music')}${slider('effects', 'Effects')}</div>
-    <fieldset><legend>Tune</legend><div class="tunes">${row('auto', 'Match the island', 'A new tune on every hole')}${Object.entries(TRACKS).map(([id, t]) => row(id as Choice, t.name, PLACE[id as keyof typeof TRACKS])).join('')}</div></fieldset>`
+    <h3 id="s-tune">Tune</h3><div class="tunes" role="radiogroup" aria-labelledby="s-tune">${row('auto', 'Match the island', 'A new tune on every hole')}${Object.entries(TRACKS).map(([id, t]) => row(id as Choice, t.name, PLACE[id as keyof typeof TRACKS])).join('')}</div>`
   document.body.append(box)
   const on = box.querySelector<HTMLInputElement>('#s-on')!
 
