@@ -39,7 +39,7 @@
 #sound :is([type='range'], [type='checkbox'], button):focus-visible, #sound .tune :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 @media (max-height: 560px) {
-  #sound[open] { overflow-y: auto; }
+  #sound[open] { overflow-y: auto; scroll-padding-top: 66px; }
   #sound .tunes { overflow: visible; flex: none; }
   #sound header { position: sticky; top: 0; z-index: 1; padding-block: 10px 6px; background: var(--cream); }
 }
