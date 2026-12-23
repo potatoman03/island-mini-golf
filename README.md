@@ -42,6 +42,10 @@ The built game is a static site, so any static host works.
 | `src/physics.ts` | Ball physics |
 | `src/world.ts`, `shaders.ts` | Three.js scene, water, grass, sky |
 | `src/main.ts` | Controls, camera, game flow |
+| `src/sound/` | Instruments, the ten tunes, the player and the sound effects, all generated in the browser |
+| `src/audio.ts`, `soundmenu.ts` | Volume, saved choices, and the sound menu |
+| `src/vfx.ts` | Ball trail, splashes, sparks and confetti, each with its sound |
+| `tools/render-soundtrack.mjs` | Records the tunes to WAV and prints their levels |
 
 To rebuild the assets, install [Blender 4.5](https://www.blender.org/download/lts/4-5/), add `scipy`, `shapely` and `pillow` to its bundled Python, and run:
 

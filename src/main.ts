@@ -5,6 +5,8 @@ import * as THREE from 'three'
 import { Audio } from './audio'
 import { Ball, DT, R, type Hit } from './physics'
 import { shared } from './shaders'
+import { soundMenu } from './soundmenu'
+import { CONFETTI, Show } from './vfx'
 import { OFFSETS, v3, World } from './world'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -25,6 +27,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 900)
 const world = new World(renderer, lite)
 const audio = new Audio()
+const show = new Show(world.scene, audio, calm)
 
 type Mode = 'title' | 'intro' | 'play' | 'jump' | 'end'
 let mode: Mode = 'title'
@@ -49,11 +52,7 @@ let aim: { x: number; y: number; power: number } | null = null
 let keyAim = { on: false, a: 0, p: 0.4 }
 
 /* ---------------------------------------------------------------- effects */
-const MAX = 260
 const dotGeo = new THREE.IcosahedronGeometry(1, 1)
-const fx = new THREE.InstancedMesh(dotGeo, new THREE.MeshBasicMaterial(), MAX)
-fx.frustumCulled = false
-fx.count = 0
 const dots = new THREE.InstancedMesh(dotGeo, new THREE.MeshBasicMaterial({ color: '#fff8e4', transparent: true, opacity: 0.95, depthTest: false }), 40)
 dots.frustumCulled = false
 dots.count = 0
@@ -64,29 +63,8 @@ band.renderOrder = 7
 band.visible = false
 const halo = new THREE.Mesh(new THREE.RingGeometry(0.27, 0.34, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff8e4', transparent: true, depthTest: false }))
 halo.renderOrder = 7
-world.scene.add(fx, dots, band, halo)
-interface P { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number; s: number; g: number; c: THREE.Color }
-let parts: P[] = []
-function burst(at: THREE.Vector3, n: number, speed: number, up: number, colors: string[], s = 0.07, g = 9, life = 0.8) {
-  for (let i = 0; i < n && parts.length < MAX; i++) {
-    const a = Math.random() * 6.283, r = Math.random() * speed, l = life * (0.6 + Math.random() * 0.7)
-    parts.push({ p: at.clone(), v: new THREE.Vector3(Math.cos(a) * r, up * (0.5 + Math.random() * 0.7), Math.sin(a) * r), life: l, max: l, s: s * (0.6 + Math.random() * 0.8), g, c: new THREE.Color(colors[(i + Math.floor(Math.random() * colors.length)) % colors.length]) })
-  }
-}
+world.scene.add(dots, band, halo)
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3()
-function stepFx(dt: number) {
-  parts = parts.filter((q) => (q.life -= dt) > 0)
-  parts.forEach((q, i) => {
-    q.v.y -= q.g * dt
-    q.p.addScaledVector(q.v, dt)
-    fx.setMatrixAt(i, M.compose(q.p, Q.identity(), S.setScalar(q.s * Math.min(1, (q.life / q.max) * 1.8))))
-    fx.setColorAt(i, q.c)
-  })
-  fx.count = parts.length
-  fx.instanceMatrix.needsUpdate = true
-  if (fx.instanceColor) fx.instanceColor.needsUpdate = true
-}
-const CONFETTI = ['#e5533c', '#ffc743', '#fff3da', '#3f9c93', '#f5a0b4']
 
 /* ---------------------------------------------------------------- interface */
 const screen = (s: string) => (document.body.dataset.screen = s)
@@ -108,17 +86,7 @@ function hud() {
   $('h-strokes').textContent = String(strokes)
   $('h-label').textContent = strokes === 1 ? 'stroke' : 'strokes'
 }
-const ICON = (m: boolean) =>
-  `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z" fill="currentColor"/>${m ? '<path d="m16 9.5 5 5m0-5-5 5"/>' : '<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'}</svg>`
-function drawMute() {
-  $('mute').innerHTML = ICON(audio.muted)
-  $('mute').setAttribute('aria-label', audio.muted ? 'Turn sound on' : 'Mute sound')
-}
-$('mute').onclick = () => {
-  audio.toggle()
-  drawMute()
-}
-drawMute()
+soundMenu(audio, $<HTMLButtonElement>('mute'), () => canvas.focus({ preventScroll: true }))
 
 const versus = (n: number) => (n === 0 ? 'level par' : `${Math.abs(n)} ${n < 0 ? 'under' : 'over'} par`)
 function term(n: number, par: number) {
@@ -143,6 +111,7 @@ function setHole(h: number) {
   pitch = 0.5
   zoom = 1
   world.focus(h)
+  show.clear()
   hud()
 }
 function go(m: Mode) {
@@ -158,6 +127,7 @@ function tee() {
 function begin() {
   scores = []
   setHole(1)
+  audio.scene(1)
   screen('play')
   go(calm ? 'play' : 'intro')
   if (calm) tee()
@@ -182,9 +152,10 @@ $('next').onclick = () => {
   const c = isl().course.d.cup
   toWorld(c[0], c[1], c[2] + R, jumpA)
   setHole(hole + 1)
+  audio.scene(hole)
   toWorld(ball.x, ball.y, ball.z, jumpB)
-  audio.whoosh()
-  burst(jumpA, 26, 3, 4, CONFETTI)
+  audio.fly()
+  show.burst(jumpA, { n: 40, speed: 3, up: 5, colors: CONFETTI, size: 0.1, gravity: 6, life: 1.6, paper: true })
   hint(null)
   go('jump')
 }
@@ -200,7 +171,8 @@ function end() {
   hint(null)
   screen('end')
   go('end')
-  audio.cheer(true)
+  audio.scene('end')
+  audio.result(-1, false)
 }
 $('again').onclick = () => {
   audio.click()
@@ -226,7 +198,6 @@ $('join').onsubmit = (e) => {
   player = $<HTMLInputElement>('name').value.trim() || 'golfer'
   if (player !== 'golfer') localStorage.setItem('skylinks.name', player)
   ;(document.activeElement as HTMLElement)?.blur()
-  audio.start()
   audio.click()
   begin()
 }
@@ -270,13 +241,10 @@ function putt(a: { x: number; y: number; power: number }) {
   seen.add('putt')
   hint(null)
   hud()
-  audio.putt(a.power)
   navigator.vibrate?.(12)
-  toWorld(ball.x, ball.y, ball.z - R, tmp)
-  burst(tmp, 5 + a.power * 10, 1.5, 1.6, ['#a5d850', '#7bb638'], 0.04)
+  show.putt(toWorld(ball.x, ball.y, ball.z - R, tmp), a.power)
 }
 canvas.onpointerdown = (e) => {
-  audio.start()
   fingers.set(e.pointerId, [e.clientX, e.clientY])
   if (mode === 'intro') return void (modeT = 99)
   if (fingers.size === 2) {
@@ -362,38 +330,20 @@ addEventListener('keydown', (e) => {
 /* ---------------------------------------------------------------- simulation */
 function onHit(h: Hit) {
   toWorld(h.x, h.y, h.z, tmp)
+  show.hit(h, tmp, { mover: h.kind === 'mover' ? isl().course.d.movers[h.index!]?.kind : undefined, sand: isl().course.inSand(h.x, h.y) })
   switch (h.kind) {
-    case 'wall':
-      audio.knock(h.power)
-      if (h.power > 2.5) burst(tmp, 6, 1.4, 1.3, ['#fff3da', '#e2d3b6'], 0.045)
-      break
     case 'bumper':
-      audio.boing()
       isl().bumpers[h.index!].pop = 1
-      burst(tmp, 12, 2.2, 2.6, CONFETTI, 0.06)
       break
-    case 'mover':
-      audio.wood(h.power)
-      burst(tmp, 8, 1.8, 2, ['#cf9a5f', '#fff3da'], 0.05)
-      break
-    case 'land':
-      audio.land(h.power)
-      if (h.power > 1.5) burst(tmp.setY(tmp.y - R), 9, 1.8, 1.7, ['#8cc63f', '#6b9b35'], 0.05)
-      break
-    case 'jump':
-      audio.whoosh()
-      break
-    case 'cup':
-      audio.cup()
-      audio.cheer(strokes <= isl().course.d.par)
-      burst(tmp, 70, 3.4, 6.5, CONFETTI, 0.085, 7, 1.7)
-      toast(term(strokes, isl().course.d.par), 1500)
-      navigator.vibrate?.([20, 40, 60])
+    case 'cup': {
+      const par = isl().course.d.par
+      show.cup(tmp, strokes - par, strokes === 1)
+      toast(term(strokes, par), strokes === 1 ? 2600 : 1500)
+      navigator.vibrate?.(strokes === 1 ? [30, 40, 30, 40, 120] : [20, 40, 60])
       sunkFor = 0
       break
+    }
     case 'splash':
-      audio.splash()
-      burst(tmp, 34, 1.9, 4.2, ['#e9fbf7', '#8fd6d2', '#4fb1b3'], 0.08)
       toast('Splash! One extra stroke')
       penalty()
       break
@@ -401,12 +351,7 @@ function onHit(h: Hit) {
       toast('Off the course. One extra stroke')
       penalty()
       break
-    case 'cannon-in':
-      audio.fuse()
-      break
     case 'cannon-fire':
-      audio.boom()
-      burst(tmp, 45, 2.6, 3.4, ['#fff3da', '#d9c6ad', '#ffb347'], 0.17, 1.5, 1.1)
       navigator.vibrate?.(60)
       break
     case 'rest': {
@@ -559,7 +504,7 @@ function frame(now: number) {
   if (mode === 'title') orbit(1, -0.42 + Math.sin(clock * 0.07) * 0.35, 2.7, 1.25, -0.78, -0.02)
   else if (mode === 'end') {
     orbit(3, 0.2 + clock * 0.06, 2.7, 1.3, 0.62, -0.75)
-    if (Math.random() < dt * 9) burst(toWorld(ball.x + (Math.random() - 0.5) * 9, ball.y + (Math.random() - 0.5) * 7, 6, new THREE.Vector3()), 3, 1.5, 1.5, CONFETTI, 0.12, 2.2, 2.6)
+    if (Math.random() < dt * 9) show.rain(toWorld(ball.x + (Math.random() - 0.5) * 9, ball.y + (Math.random() - 0.5) * 7, 6, tmp))
   } else if (mode === 'intro') {
     const T = 3.4, k = ease(clamp(modeT / T, 0, 1)), d = isl().course.d
     follow(dt, true)
@@ -578,7 +523,7 @@ function frame(now: number) {
     world.ball.rotation.x += dt * 9
     if ((trailT += dt) > 0.03 && e > 0 && e < 1) {
       trailT = 0
-      burst(ballW, 1, 0.3, 0.2, CONFETTI, 0.13, 0.6, 1.1)
+      show.burst(ballW, { n: 1, speed: 0.3, up: 0.2, colors: CONFETTI, size: 0.13, gravity: 0.6, life: 1.1 })
     }
     follow(dt, true)
     const p = camPos.clone(), l = camLook.clone()
@@ -590,11 +535,12 @@ function frame(now: number) {
     camLook.copy(jumpCam.l).lerp(ballW, a).lerp(l, b)
     if (k >= 1) {
       audio.land(5)
-      burst(jumpB, 16, 2.4, 2.4, ['#8cc63f', '#fff3da'])
+      show.burst(jumpB, { n: 24, speed: 2.6, up: 2.6, colors: ['#8cc63f', '#fff3da'], size: 0.07 })
+      show.ring(jumpB, 1.8, '#fff3da')
       tee()
     }
   } else {
-    if (sunkFor >= 0 && (sunkFor += dt) > 1.7) {
+    if (sunkFor >= 0 && (sunkFor += dt) > (strokes === 1 ? 3.4 : 1.7)) {
       sunkFor = -Infinity
       finish()
     }
@@ -639,7 +585,7 @@ function frame(now: number) {
     $('power').classList.remove('on')
   }
   world.update(simT, dt, camera, camLook)
-  stepFx(dt)
+  show.step(dt, ball, ballW, mode === 'play', camera)
   renderer.render(world.scene, camera)
 }
 const jumpCam = { p: new THREE.Vector3(), l: new THREE.Vector3() }
@@ -651,7 +597,7 @@ async function boot() {
   await world.loadKit()
   await world.loadIsland(1)
   setHole(1)
-  if (import.meta.env.DEV) Object.assign(window, { golf: { world, camera, get ball() { return ball }, get mode() { return mode }, get simT() { return simT }, ballPx, aimFrom, Ball, setHole, putt, tee, screen, go } })
+  if (import.meta.env.DEV) Object.assign(window, { golf: { world, audio, show, camera, get ball() { return ball }, get mode() { return mode }, get simT() { return simT }, ballPx, aimFrom, Ball, setHole, putt, tee, screen, go } })
   requestAnimationFrame(frame)
   const b = $<HTMLButtonElement>('play')
   b.disabled = false
