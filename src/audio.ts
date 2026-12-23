@@ -101,6 +101,30 @@ export class Audio {
     this.hiss(800, 1.2, 0.8, 0.22)
     this.tone(260, 780, 0.45, 0.1)
   }
+  geyser(big: boolean) {
+    this.hiss(700, 0.5, big ? 1.5 : 1, 0.6, 'lowpass')
+    this.hiss(3000, 0.7, big ? 1.2 : 0.8, 0.22, 'bandpass', 0.05)
+    this.tone(180, big ? 1100 : 760, big ? 1 : 0.7, 0.16)
+  }
+  flip() {
+    this.tone(240, 90, 0.07, 0.4, 'square')
+    this.tone(900, 1500, 0.09, 0.12, 'triangle', 0.03)
+  }
+  ping(n: number) {
+    const f = [784, 880, 988, 1175, 1319, 1568][n % 6]
+    this.tone(f, f, 0.35, 0.14, 'triangle')
+    this.tone(f * 2, f * 2, 0.2, 0.05)
+  }
+  clank() {
+    this.tone(340, 260, 0.18, 0.25, 'square')
+    this.tone(1250, 1180, 0.3, 0.1, 'triangle')
+    this.hiss(2200, 3, 0.08, 0.3)
+  }
+  magic(gold: boolean) {
+    const n = gold ? [659, 784, 988, 1319, 1568, 1976] : [523, 494, 440, 392]
+    n.forEach((f, i) => this.tone(f, f * 1.01, 0.45, 0.13, 'triangle', i * 0.075))
+    this.hiss(4200, 2, 0.7, 0.07)
+  }
   click() {
     this.tone(620, 820, 0.06, 0.14, 'triangle')
   }

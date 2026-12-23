@@ -147,3 +147,7 @@ HOLES = {
         palette="sunset",
     ),
 }
+
+from courses_magic import HOLES as _magic  # noqa: E402
+
+HOLES.update(_magic)

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { flipperPose, gateLift, geyserPose, goldDoor, untilEruption, ventAt } from './gadgets'
 import { Ball, Course, DT, type CourseData } from './physics'
 
 const load = (h: number) => {
@@ -14,6 +15,8 @@ function play(c: Course, from: [number, number], ang: number, p: number, t0: num
   let t = t0, tail = 0
   while (tail < 1 && t < t0 + 40) {
     b.step((t += DT))
+    // A ball resting on a vent is still in play: the next eruption throws it on.
+    if (b.phase === 'rest' && ventAt(c.d.gadgets?.geysers, b.x, b.y) >= 0) continue
     if (b.phase === 'rest' || b.phase === 'lost' || b.phase === 'sunk') tail++
     if (![b.x, b.y, b.z].every(Number.isFinite)) throw new Error('NaN')
   }
@@ -37,20 +40,24 @@ function togo(c: Course, x: number, y: number) {
 }
 
 /** Plays a hole with imperfect human-like shots; returns strokes. */
-function round(c: Course, seed: number, wobble: number) {
+function round(c: Course, seed: number, wobble: number, from = c.d.tee) {
   let s = seed * 7919 + 1
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1
-  let at = [...c.d.tee] as [number, number], t = seed * 1.7
+  let at = [...from] as [number, number], t = seed * 1.7
+  const timed = !!(c.d.gadgets?.gate || c.d.gadgets?.geysers)
   for (let n = 1; n <= 15; n++) {
-    let best = { score: 1e9, a: 0, p: 0 }
+    let best = { score: 1e9, a: 0, p: 0, w: 0 }
     const g = c.guide(...at), a0 = Math.atan2(g[0], g[1])
     for (let i = 0; i < 90; i++) {
       const a = a0 + rnd() * (i < 60 ? 0.35 : 0.9), p = 0.06 + 0.94 * Math.abs(rnd())
-      const b = play(c, at, a, p, 0.5 + i * 0.05)
+      // On holes with a gate or geysers people watch for the right moment, then let go a little early or late.
+      const w = timed ? Math.abs(rnd()) * 6 : 0
+      const b = play(c, at, a, p, timed ? t + w : 0.5 + i * 0.05)
       const score = b.phase === 'sunk' ? 0 : b.phase === 'lost' ? 1e6 : togo(c, b.x, b.y) + 1
-      if (score < best.score) best = { score, a, p }
+      if (score < best.score) best = { score, a, p, w }
     }
-    const b = play(c, at, best.a + rnd() * wobble, best.p * (1 + rnd() * wobble * 2), (t += 3.1))
+    const b = play(c, at, best.a + rnd() * wobble, best.p * (1 + rnd() * wobble * 2), timed ? t + Math.max(0, best.w + rnd() * 0.35) : (t += 3.1))
+    if (timed) t += best.w + 6.3
     if (b.phase === 'sunk') return n
     if (b.phase === 'lost') n++
     else at = [b.x, b.y]
@@ -58,7 +65,7 @@ function round(c: Course, seed: number, wobble: number) {
   return 16
 }
 
-describe.each([1, 2, 3])('hole %i', (h) => {
+describe.each([1, 2, 3, 5, 7, 8])('hole %i', (h) => {
   const c = load(h)
   it('has a clean tee and cup', () => {
     expect(c.onLane(...c.d.tee)).toBe(true)
@@ -75,6 +82,105 @@ describe.each([1, 2, 3])('hole %i', (h) => {
     const n = Array.from({ length: 8 }, (_, i) => round(c, i + 1, 0.035))
     const avg = n.reduce((a, b) => a + b) / n.length
     console.log(`hole ${h} par ${c.d.par}: ${n.join(' ')} avg ${avg}`)
-    expect(Math.abs(avg - c.d.par)).toBeLessThan(1.6)
+    expect(Math.abs(avg - c.d.par)).toBeLessThan(h > 3 ? 1.05 : 1.6)
   }, 120000)
+})
+
+/** Every open spot of a hole, on a grid. */
+function spots(c: Course, step: number) {
+  const out: [number, number][] = [], near = [0, 0, 0]
+  for (let x = c.d.origin[0]; x < c.d.origin[0] + c.d.size; x += step)
+    for (let y = c.d.origin[1]; y < c.d.origin[1] + c.d.size; y += step) {
+      if (!c.onLane(x, y)) continue
+      c.nearestWall(x, y, near)
+      if (near[0] > 0.17 && c.d.bumpers.every(([bx, by, br]) => Math.hypot(x - bx, y - by) > br + 0.16)) out.push([x, y])
+    }
+  return out
+}
+
+describe.each([5, 7, 8])('hole %i has no traps', (h) => {
+  const c = load(h)
+  it('settles from every spot, whatever the shot', () => {
+    let slowest = 0
+    spots(c, 0.7).forEach(([x, y], i) => {
+      for (let k = 0; k < 5; k++) {
+        const b = play(c, [x, y], i * 1.7 + k * 1.257, [0, 0.12, 0.3, 0.6, 1][k], i * 0.37 + k)
+        expect(['rest', 'sunk', 'lost']).toContain(b.phase)
+        slowest = Math.max(slowest, b.shot)
+      }
+    })
+    console.log(`hole ${h}: longest shot ${slowest.toFixed(1)} s`)
+    // The game calls time at 25 seconds; nothing should come near it.
+    expect(slowest).toBeLessThan(20)
+  }, 120000)
+  it('can be finished from every spot', () => {
+    for (const [i, [x, y]] of spots(c, 3).entries()) expect(round(c, i + 1, 0.035, [x, y])).toBeLessThan(13)
+  }, 280000)
+})
+
+describe('geysers', () => {
+  const c = load(5), gs = c.d.gadgets!.geysers!
+  it('throws a waiting ball to the next terrace', () => {
+    for (const g of gs) {
+      const b = new Ball(c)
+      b.place(g.x + 0.2, g.y - 0.15)
+      let t = 0.95 - g.phase + g.period
+      const start = t, wait = untilEruption(g, t)
+      while (b.phase === 'rest' && t < start + g.period + 1) b.step((t += DT))
+      expect(t - start).toBeCloseTo(wait, 1)
+      while (b.phase !== 'rest' && b.phase !== 'lost' && t < start + 20) b.step((t += DT))
+      expect(b.phase).toBe('rest')
+      expect(b.z).toBeGreaterThan(c.laneZ(...g.target) - 0.6)
+    }
+  })
+  it('leaves the aiming preview alone', () => {
+    const b = new Ball(c)
+    b.place(gs[0].x, gs[0].y)
+    b.step(gs[0].period - gs[0].phase + 0.1, false)
+    expect(b.phase).toBe('rest')
+    expect(geyserPose(gs[0], gs[0].period + 0.1).on).toBe(true)
+  })
+})
+
+describe('pinball slope', () => {
+  const c = load(7)
+  it('never keeps a ball on the slope', () => {
+    for (let i = 0; i < 400; i++) {
+      const b = play(c, [((i * 0.77) % 8) - 4, -8 + ((i * 1.31) % 14)], i * 2.4, (i % 9) / 40, i * 0.6)
+      if (b.phase === 'rest') expect(b.y).toSatisfy((y: number) => y > 7.8 || y < -8.6)
+    }
+  })
+  it('flippers kick uphill', () => {
+    for (const f of c.d.gadgets!.flippers!) expect(flipperPose(f, f.period - f.phase + 0.1).v).toBeLessThan(0)
+  })
+})
+
+describe('castle', () => {
+  const c = load(8), { gate, doors } = c.d.gadgets!
+  const cycle = gate!.shut + gate!.open + gate!.move * 2
+  it('stops the ball when the gate is down and lets it through when it is up', () => {
+    expect(gateLift(gate!, 0.1)).toBe(0)
+    expect(play(c, [0, -8], 0, 0.45, cycle).y).toBeLessThan(gate!.y)
+    const b = play(c, [0, -8], 0, 0.45, gate!.shut + gate!.move)
+    expect(b.hits.some((q) => q.kind === 'gate')).toBe(false)
+  })
+  it('nudges a ball out from under the gate', () => {
+    const b = new Ball(c)
+    b.place(0.3, gate!.y)
+    for (let t = gate!.shut + gate!.move; t < cycle * 2; t += DT) b.step(t)
+    expect(Math.abs(b.y - gate!.y)).toBeGreaterThan(0.2)
+  })
+  it('sends gold to the green and the others to the long lane', () => {
+    for (let t0 = 0; t0 < 9.6; t0 += 1.1)
+      for (const x of doors!.xs) {
+        const b = new Ball(c)
+        b.place(x, 1.2)
+        b.shoot(0, 1, 0.3)
+        let t = t0
+        while (b.phase !== 'door') b.step((t += DT))
+        const gold = goldDoor(doors!, t) === doors!.xs.indexOf(x)
+        for (let i = 0; i < 6000; i++) b.step((t += DT))
+        expect(b.x < 6).toBe(gold)
+      }
+  })
 })

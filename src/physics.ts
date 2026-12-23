@@ -2,6 +2,8 @@
  * Mini-golf physics in course space (x right, y down the course, z up, metres).
  * The lane is a height field with curbs as 2D segments, so it is fast, deterministic and tunnel-proof.
  */
+import { stepDoor, stepGadgets, tired, type Exit, type Gadgets } from './gadgets'
+
 export type Pt = [number, number]
 
 export interface Mover {
@@ -48,6 +50,7 @@ export interface CourseData {
   movers: Mover[]
   solids: [number, number, number, number, number][]
   cannon: { x: number; y: number; z: number; target: Pt; apex: number; mouth: number } | null
+  gadgets?: Gadgets | null
   falls: { x: number; y: number; z: number; dx: number; dy: number; w: number; drop: number }[]
   instances: Instance[]
   outline: Pt[]
@@ -57,7 +60,7 @@ export interface CourseData {
   props: [string, number, number][]
 }
 
-export type HitKind = 'wall' | 'bumper' | 'mover' | 'land' | 'cup' | 'splash' | 'oob' | 'cannon-in' | 'cannon-fire' | 'rest' | 'jump'
+export type HitKind = 'wall' | 'bumper' | 'mover' | 'land' | 'cup' | 'splash' | 'oob' | 'cannon-in' | 'cannon-fire' | 'rest' | 'jump' | 'geyser' | 'flipper' | 'gate' | 'door-in' | 'door-out'
 export interface Hit {
   kind: HitKind
   x: number
@@ -67,7 +70,7 @@ export interface Hit {
   index?: number
 }
 
-export type Phase = 'rest' | 'roll' | 'air' | 'cannon' | 'sunk' | 'lost'
+export type Phase = 'rest' | 'roll' | 'air' | 'cannon' | 'door' | 'sunk' | 'lost'
 
 export const R = 0.15
 const G = 9.8
@@ -157,6 +160,9 @@ export class Course {
         if (q < best) [best, bp, bs, bt] = [q, k, i, t]
       }
     })
+    // Off the main lanes there is a side lane with a big geyser: face that.
+    const vent = best > 2.3 && this.d.gadgets?.geysers?.find((g) => g.big && hyp(g.x - x, g.y - y) > 0.3)
+    if (vent) return [vent.x - x, vent.y - y]
     let left = 4.5
     for (let k = bp; k < path.length; k++) {
       const p = path[k]
@@ -195,8 +201,9 @@ export class Ball {
   shot = 0
   hits: Hit[] = []
   private off = 0
-  private timer = 0
-  private soft = false
+  timer = 0
+  soft = false
+  exit?: Exit
   private near = [0, 0, 0]
   private cool = 0
 
@@ -226,7 +233,7 @@ export class Ball {
     return hyp(this.vx, this.vy)
   }
 
-  private hit(kind: HitKind, power = 0, index?: number) {
+  hit(kind: HitKind, power = 0, index?: number) {
     this.hits.push({ kind, x: this.x, y: this.y, z: this.z, power, index })
   }
 
@@ -243,7 +250,9 @@ export class Ball {
 
   step(t: number, movers = true) {
     const { c } = this, { d } = c
+    if (this.phase === 'rest' && movers && d.gadgets) stepGadgets(this, d.gadgets, t)
     if (this.phase === 'rest' || this.phase === 'lost') return
+    if (this.phase === 'door') return stepDoor(this)
     if (this.phase === 'cannon') return this.stepCannon()
     if (this.phase === 'sunk') {
       const floor = d.cup[2] - 0.44 + R
@@ -266,6 +275,8 @@ export class Ball {
     this.collideWalls()
     this.collideSolids()
     if (movers) this.collideMovers(t)
+    if (movers && d.gadgets) stepGadgets(this, d.gadgets, t)
+    if ((this.phase as Phase) === 'door') return
 
     let on = c.onLane(this.x, this.y)
     let ground: number
@@ -419,10 +430,12 @@ export class Ball {
       const dx = this.x - bx, dy = this.y - by, q = hyp(dx, dy)
       if (q > br + R || q < 1e-6 || this.z - R > this.c.laneZ(bx, by) + 0.75) return
       const v = this.bounce(dx / q, dy / q, br + R - q, 0.9)
-      if (v > 0.15) {
-        const vn = (this.vx * dx + this.vy * dy) / q, add = Math.max(0, 3.4 - vn)
+      if (v > (d.gadgets ? 0 : 0.15)) {
+        const vn = (this.vx * dx + this.vy * dy) / q, add = Math.max(0, (d.gadgets?.pop ? d.gadgets.pop * tired(this.shot) : 3.4) - vn)
         this.vx += (dx / q) * add
         this.vy += (dy / q) * add
+        // Never straight back the way it came, or a dead-centre hit on a slope could repeat for ever.
+        if (d.gadgets) this.vx += (dx < 0 ? -1 : 1) * Math.min(1.6, 0.2 + this.shot * 0.12)
         this.hit('bumper', v, i)
       }
     })
@@ -472,7 +485,7 @@ export class Ball {
         if (Math.abs(dz) >= rr) return
         v = this.capsule(lx, m.y - 0.6, lx, m.y + 0.6, Math.sqrt(rr * rr - dz * dz), 0.6, () => [-L * p.v * Math.cos(p.a), 0])
       } else if (m.kind === 'spinner') {
-        if (this.z > m.z + 0.45 + R) return
+        if (this.z > (this.c.d.gadgets ? this.c.laneZ(this.x, this.y) : m.z) + 0.45 + R) return
         const cx = Math.cos(p.a) * m.length!, cy = Math.sin(p.a) * m.length!
         v = this.capsule(m.x - cx, m.y - cy, m.x + cx, m.y + cy, 0.13 + R, 0.75, (qx, qy) => [-(qy - m.y) * p.v, (qx - m.x) * p.v])
         const q = hyp(this.x - m.x, this.y - m.y)
@@ -488,7 +501,7 @@ export class Ball {
     })
   }
 
-  private capsule(ax: number, ay: number, bx: number, by: number, r: number, e: number, vel: (x: number, y: number) => Pt) {
+  capsule(ax: number, ay: number, bx: number, by: number, r: number, e: number, vel: (x: number, y: number) => Pt) {
     const dx = bx - ax, dy = by - ay
     const t = Math.min(1, Math.max(0, ((this.x - ax) * dx + (this.y - ay) * dy) / (dx * dx + dy * dy)))
     const px = ax + dx * t, py = ay + dy * t, qx = this.x - px, qy = this.y - py, q = hyp(qx, qy)

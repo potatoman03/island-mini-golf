@@ -517,3 +517,10 @@ BUILDERS = dict(windmill=windmill, cottage=cottage, lighthouse=lighthouse, bench
                 sign1=lambda m: sign(m, 1), sign2=lambda m: sign(m, 2), sign3=lambda m: sign(m, 3))
 FOOTPRINT = dict(windmill=2.6, cottage=2.5, lighthouse=2.2, bench=1.1, well=1.3, barrow=1.1, arch=1.6, picnic=1.3, beehive=0.8,
                  birdhouse=0.6, boat=0.0, logframe=0.0, bunting=0.0, sign1=0.9, sign2=0.9, sign3=0.9)
+PARTS = {}
+FLOATS = {"boat"}
+FLUSH = {"windmill", "logframe", "boat"}
+
+import props_magic  # noqa: E402
+
+props_magic.register(BUILDERS, FOOTPRINT, PARTS, FLOATS, FLUSH)

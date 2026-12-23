@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { GadgetView } from './gadgets-view'
 import { Course, moverPose, type CourseData } from './physics'
 import { fallsMaterial, patch, shared, skyMaterial, SUN, SUN_DIR, waterMaterial } from './shaders'
 
@@ -55,6 +56,7 @@ export interface Island {
   bumpers: { mesh: THREE.Object3D; pop: number }[]
   barrel?: THREE.Object3D
   flag: THREE.Group
+  gadgets?: GadgetView
 }
 
 export class World {
@@ -258,6 +260,7 @@ export class World {
 
     this.scene.add(group)
     const isl: Island = { course, group, movers, bumpers, barrel, flag }
+    if (data.gadgets) isl.gadgets = new GadgetView(group, course, g.scene, bumpers, movers, this.glow, plain)
     this.islands[h - 1] = isl
     return isl
   }
@@ -369,6 +372,7 @@ export class World {
           o.scale.set(1 + k, 1 - k, 1)
         }
       })
+      isl.gadgets?.update(t)
       for (const b of isl.bumpers) {
         b.pop = Math.max(0, b.pop - dt * 2.4)
         const k = Math.sin(b.pop * 18) * b.pop * 0.35

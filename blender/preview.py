@@ -7,6 +7,8 @@ import model, props
 sc = model.reset()
 items = [(k, v) for k, v in props.BUILDERS.items()] + [(k, getattr(props, k)) for k in
     ("sails", "hanging_log", "spinner", "snail", "cannon", "cannon_barrel", "bumper", "balloon")]
+if os.environ.get("ONLY"):
+    items = [i for i in [*items, *props.PARTS.items()] if i[0] in os.environ["ONLY"].split(",")]
 cols = 6
 for i, (n, f) in enumerate(items):
     m = model.Model(i)

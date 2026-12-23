@@ -3,6 +3,7 @@ import '@fontsource-variable/figtree/wght.css'
 import './style.css'
 import * as THREE from 'three'
 import { Audio } from './audio'
+import { ventAt } from './gadgets'
 import { Ball, DT, R, type Hit } from './physics'
 import { shared } from './shaders'
 import { OFFSETS, v3, World } from './world'
@@ -140,8 +141,9 @@ function setHole(h: number) {
   strokes = 0
   sunkFor = lostFor = -1
   yaw = face()
-  pitch = 0.5
-  zoom = 1
+  pitch = isl().course.d.gadgets?.pitch ?? 0.5
+  zoom = isl().course.d.gadgets?.zoom ?? 1
+  isl().gadgets?.reset()
   world.focus(h)
   hud()
 }
@@ -369,6 +371,7 @@ function onHit(h: Hit) {
       break
     case 'bumper':
       audio.boing()
+      if (isl().gadgets?.score(100)) audio.ping(isl().gadgets!.combo)
       isl().bumpers[h.index!].pop = 1
       burst(tmp, 12, 2.2, 2.6, CONFETTI, 0.06)
       break
@@ -409,7 +412,37 @@ function onHit(h: Hit) {
       burst(tmp, 45, 2.6, 3.4, ['#fff3da', '#d9c6ad', '#ffb347'], 0.17, 1.5, 1.1)
       navigator.vibrate?.(60)
       break
+    case 'geyser':
+      aim = null
+      keyAim.on = false
+      audio.geyser(h.power > 1)
+      burst(tmp, 40, 2.2, 6, ['#ffffff', '#c9f4ee', '#7fd8d3'], 0.09, 9, 1)
+      navigator.vibrate?.(40)
+      turnTo(...isl().course.guide(...isl().course.d.gadgets!.geysers![h.index!].target))
+      break
+    case 'flipper':
+      audio.flip()
+      isl().gadgets?.score(250)
+      burst(tmp, 10, 2, 2.4, CONFETTI, 0.06)
+      break
+    case 'gate':
+      aim = null
+      keyAim.on = false
+      audio.clank()
+      burst(tmp, 8, 1.6, 1.8, ['#f7c04a', '#cf9a5f'], 0.05)
+      break
+    case 'door-in':
+      audio.magic(h.power > 0)
+      toast(h.power > 0 ? 'Golden door!' : 'The long way round')
+      burst(tmp, 40, 2.6, 3.6, h.power > 0 ? ['#ffd34d', '#fff3da', '#ffb347'] : ['#b58cf0', '#8fc4ee', '#fff3da'], 0.08, 4, 1.1)
+      break
+    case 'door-out':
+      audio.whoosh()
+      burst(tmp, 30, 2.4, 3.2, h.power > 0 ? ['#ffd34d', '#fff3da', '#ffb347'] : ['#b58cf0', '#8fc4ee', '#fff3da'], 0.08, 4, 1)
+      turnTo(...isl().course.guide(ball.x, ball.y))
+      break
     case 'rest': {
+      if (ventAt(isl().course.d.gadgets?.geysers, ball.x, ball.y) >= 0) toast('Hold tight!')
       const target = face()
       if (Math.abs(wrap(target - yaw)) > 0.25) turn = wrap(target - yaw)
       if (hole === 1 && strokes === 1 && !seen.has('look')) {
@@ -421,6 +454,7 @@ function onHit(h: Hit) {
   }
 }
 let turn = 0
+const turnTo = (x: number, y: number) => (turn = wrap(Math.atan2(x, y) - yaw))
 function penalty() {
   strokes++
   hud()
@@ -613,7 +647,7 @@ function frame(now: number) {
   }
 
   world.ball.position.copy(ballW)
-  world.ball.visible = ball.phase !== 'lost' && !(ball.phase === 'cannon' && ball.z > 0.55)
+  world.ball.visible = ball.phase !== 'lost' && ball.phase !== 'door' && !(ball.phase === 'cannon' && ball.z > 0.55)
   shared.uBall.value.copy(ballW)
   shared.uSee.value += ((mode === 'play' ? 1 : 0) - shared.uSee.value) * Math.min(1, dt * 4)
   for (const i of world.islands) {

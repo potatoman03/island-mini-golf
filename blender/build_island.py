@@ -40,7 +40,8 @@ THEMES = dict(
     sunset=dict(grass=("#79a94a", "#9fbf59", "#5a8f49"), fair=("#86c450", "#76b447"), green=("#a0d65f", "#93ca57"),
                 leaves=["#f0a0b5", "#f4b6c2", "#e88aa6", "#8fb647", "#f7c9b0"], pines=["#4a8a58", "#5b9860"], rock="#ab8d80"),
 )
-TH = THEMES[H["palette"]]
+TH = H.get("theme") or THEMES[H["palette"]]
+QUICK = bool(os.environ.get("QUICK"))  # rough textures and light, for layout work
 
 
 def ss(a, b, x):
@@ -86,7 +87,7 @@ def polys(g):
     return list(g.geoms) if isinstance(g, MultiPolygon) else [g]
 
 
-fair = unary_union([path_polygon(p) for p in H["paths"]] + [Point(x, y).buffer(r, 32) for x, y, _, r in H["discs"]])
+fair = unary_union([path_polygon(p) for p in H["paths"] + H.get("spurs", [])] + [Point(x, y).buffer(r, 32) for x, y, _, r in H["discs"]])
 fair = fair.buffer(0.3, 12).buffer(-0.3, join_style="mitre").buffer(0.01).simplify(0.008)
 for (cx, cy), d1, d2 in H["chops"]:
     n = np.array([d1[0] - d2[0], d1[1] - d2[1]]) / math.sqrt(2)
@@ -95,7 +96,7 @@ for (cx, cy), d1, d2 in H["chops"]:
     fair = fair.difference(Polygon([c + t * 3, c + t * 3 + n * 4, c - t * 3 + n * 4, c - t * 3]))
 
 SEGS = []
-for p in H["paths"]:
+for p in H["paths"] + H.get("spurs", []):
     s = [0]
     for a, b in zip(p, p[1:]):
         s.append(s[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
@@ -115,6 +116,9 @@ def along(x, y):
         m = d < best
         s = s0 + (s1 - s0) * t
         best, hz, arc = np.where(m, d, best), np.where(m, z(s), hz), np.where(m, s, arc)
+    if H.get("straight"):
+        arc = np.clip(y - SEGS[0][0][1], 0, SEGS[-1][3])
+        hz = SEGS[0][4](arc)
     return best, hz, arc
 
 
@@ -175,6 +179,13 @@ for st in H["streams"]:
     STREAMS.append(dict(st, line=cut))
 
 
+FLUMES = []
+for fl in H.get("flumes", []):
+    P = np.array(fl["pts"], float)
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+    FLUMES.append((LineString(PchipInterpolator(s, P)(np.linspace(0, s[-1], 80))), fl["w"]))
+
+
 def dist(geom, x, y):
     return shapely.distance(geom, shapely.points(x, y))
 
@@ -201,12 +212,16 @@ def ground(x, y, inside=None):
     nat = 0.12 + 0.22 * fbm(x, y, 0.16, 21)
     for cx, cy, r, up in H["hills"]:
         nat = nat + up * (1 - ss(0, 1, np.hypot(x - cx, y - cy) / r))
+    if H.get("rise"):
+        nat = nat + np.interp(y, *zip(*H["rise"]))
     width = 2.0 + 0.95 * np.abs(hl)
     t = ss(0.3, 1, d / width)
     mound = np.minimum(hl, 9) - 0.05
     h = mound * (1 - t) + nat * t
     wet, dep = wetness(x, y)
     h = h - dep * (ss(0.0, 0.55, d) if not H["bridges"] else np.where(dist(bridge, x, y) < 0.4, 1, ss(0.0, 0.55, d)))
+    for ln, w in FLUMES:
+        h = h - 0.34 * (1 - ss(w * 0.6, w * 1.35, dist(ln, x, y))) * ss(0.1, 0.6, d)
     h = h - 0.2 * (1 - ss(0, 1.1, e)) ** 2
     if H["bridges"]:
         h = np.where(shapely.contains_xy(bridge, x, y), np.minimum(h, hl - 0.16), h)
@@ -363,6 +378,26 @@ for q, fa in enumerate(H["falls"]):
     add_mesh(f"falls{q}", V, F, None, U, fmat)
     FALLS.append(dict(x=float(p[0]), y=float(p[1]), z=LEVEL, dx=float(d[0]), dy=float(d[1]), w=fa["w"], drop=fa["drop"]))
 
+# --- flumes: ribbons of water laid over the channels carved in the hillsides
+for q, (ln, w) in enumerate(FLUMES):
+    n, cols = int(ln.length / 0.25) + 1, 7
+    V, U, F = [], [], []
+    for i in range(n):
+        s = i / (n - 1) * ln.length
+        p, a, b = ln.interpolate(s), ln.interpolate(max(0, s - 0.1)), ln.interpolate(min(ln.length, s + 0.1))
+        d = np.array([b.x - a.x, b.y - a.y])
+        d /= np.hypot(*d)
+        row = np.array([(p.x - d[1] * w * k, p.y + d[0] * w * k) for k in np.linspace(-1, 1, cols)])
+        z = float(ground(*row[2:5].T).max()) + 0.07
+        for j, (x, y) in enumerate(row):
+            V.append((x, y, max(z, LEVEL + 0.03)))
+            U.append((j / (cols - 1), s))
+    for i in range(n - 1):
+        for j in range(cols - 1):
+            k = i * cols + j
+            F.append((k, k + 1, k + cols + 1, k + cols))
+    add_mesh(f"flume{q}", V, F, None, U, fmat)
+
 # --- curbs: individually cut stones that follow the lane edge
 open_boxes = unary_union([box(x - hx, y - hy, x + hx, y + hy) for x, y, hx, hy in H["open_edges"]])
 edges = unary_union([LineString(r.coords) for g in polys(fair) for r in [g.exterior, *g.interiors]])
@@ -458,12 +493,17 @@ def gz(x, y):
 taken = []
 for i, (name, x, y, rot, s) in enumerate(H["props"]):
     m = Model(i + 40)
-    z = LEVEL - 0.02 if name == "boat" else gz(x, y)
-    m.push((x, y, z - (0.05 if name not in ("windmill", "logframe", "boat") else 0)), (0, 0, rot), s)
+    z = LEVEL - 0.02 if name in props.FLOATS else gz(x, y)
+    m.push((x, y, z - (0.05 if name not in props.FLUSH else 0)), (0, 0, rot), s)
     props.BUILDERS[name](m)
     m.pop()
     m.finish(f"prop_{name}", sharp=40)
     taken.append((x, y, props.FOOTPRINT.get(name, 0.8) * s))
+
+for i, name in enumerate(H.get("parts", [])):
+    m = Model(i + 90)
+    props.PARTS[name](m)
+    m.finish(f"part_{name}", sharp=45).location = (600 + 40 * i, 0, 0)
 
 # ------------------------------------------------------------------ planting
 INST = []
@@ -557,12 +597,14 @@ for g in polys(turf):
     k = int(ln.length / 6.5)
     for i in range(k):
         p = ln.interpolate((i + 0.5) / k * ln.length)
+        if H.get("theme") and abs(p.x - H["tee"][0]) < 1.2 and p.y < H["tee"][1]:
+            continue  # not between the camera and the tee
         if free(p.x, p.y, 0.05) and outline.buffer(-0.3).contains(p) and fair.distance(p) > 0.5 and wetness(np.array([p.x]), np.array([p.y]))[0][0] < 0.05:
             place("lantern", p.x, p.y, 0.95, rot=0)
             lanterns.append(p)
 
 # ------------------------------------------------------------------ painted albedo
-RES = 2048
+RES = 256 if QUICK else 2048
 u, v = np.meshgrid((np.arange(RES) + 0.5) / RES * SIZE + x0, (RES - np.arange(RES) - 0.5) / RES * SIZE + y0)
 fu, fv = u.ravel(), v.ravel()
 lin3 = lambda h: np.array(lin(h)[:3])
@@ -695,7 +737,7 @@ nt.nodes.active = node
 for o in sc.objects:
     o.select_set(o is ground_ob)
 bpy.context.view_layer.objects.active = ground_ob
-sc.cycles.samples = 256
+sc.cycles.samples = 4 if QUICK else 256
 sc.render.bake.margin = 6
 
 
@@ -722,9 +764,9 @@ Image.merge("RGB", blur).save(os.path.join(OUT, f"light{HOLE}.png"))
 aow = bpy.data.worlds.new("ao")
 sc.world = aow
 aow.light_settings.distance = 1.1
-sc.cycles.samples = 48
+sc.cycles.samples = 1 if QUICK else 48
 sc.render.bake.target = "VERTEX_COLORS"
-statics = [o for o in sc.objects if o.type == "MESH" and (o.name in ("curbs", "bridge", "cliff") or o.name.startswith("prop_"))]
+statics = [o for o in sc.objects if o.type == "MESH" and (o.name in ("curbs", "bridge", "cliff") or o.name.startswith(("prop_", "part_")))]
 for ob in statics:
     me = ob.data
     ao = me.color_attributes.new("AO", "FLOAT_COLOR", "CORNER")
@@ -762,12 +804,14 @@ data = dict(
     fairway=[r3(g.exterior.coords) for g in polys(fair)],
     walls=[r3(l.coords) for l in lines(WALLS)], curbH=CURB_H, curbW=CURB_W,
     path=[r3(p) for p in H["paths"]], sand=H["sand"], greens=H["greens"], bumpers=H["bumpers"], movers=H["movers"],
-    solids=H["solids"], cannon=H.get("cannon"), falls=FALLS, instances=INST, outline=r3(ring[::3]), center=[cx, cy], radius=R0,
+    solids=H["solids"], cannon=H.get("cannon"), gadgets=H.get("gadgets"), falls=FALLS, instances=INST, outline=r3(ring[::3]), center=[cx, cy], radius=R0,
     theme=TH, props=[[p[0], *p[1:3]] for p in H["props"]],
 )
 json.dump(data, open(os.path.join(OUT, f"course{HOLE}.json"), "w"), separators=(",", ":"))
 
 for o in sc.objects:
+    if o.name.startswith("part_"):
+        o.location = (0, 0, 0)
     o.select_set(o.type == "MESH" and o not in helpers)
 nt.links.clear()  # textures are wired up at runtime
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"island{HOLE}.glb"), export_format="GLB", use_selection=True, export_yup=True,
@@ -775,6 +819,8 @@ bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"island{HOLE}.glb"), expor
                           export_image_format="NONE", export_animations=False)
 
 # ------------------------------------------------------------------ beauty preview
+for o in sc.objects:
+    o.hide_render = o.name.startswith("part_")
 nt.links.new(tex.outputs["Color"], bs.inputs["Base Color"])
 nt.links.new(bs.outputs[0], nt.nodes["Material Output"].inputs[0])
 sc.world = w
@@ -788,7 +834,7 @@ if CAN:
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
 sc.collection.objects.link(cam)
 sc.camera = cam
-sc.cycles.samples = 64
+sc.cycles.samples = 16 if QUICK else 64
 sc.cycles.use_denoising = True
 sc.render.resolution_x, sc.render.resolution_y = 1600, 1000
 for tag, pos, tgt, lens in (
