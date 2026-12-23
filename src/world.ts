@@ -351,6 +351,7 @@ export class World {
         }
       }
     })
+    isl.gadgets?.dispose()
     this.scene.remove(isl.group)
     delete this.islands[h - 1]
   }

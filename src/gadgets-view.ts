@@ -93,6 +93,8 @@ export class GadgetView {
   private doors: { mat: THREE.ShaderMaterial; halo: THREE.Sprite; pool: THREE.Mesh; k: number }[] = []
   private board?: { g: CanvasRenderingContext2D; t: THREE.CanvasTexture }
 
+  private own: THREE.Material[] = []
+
   constructor(
     private group: THREE.Group,
     private c: Course,
@@ -100,10 +102,11 @@ export class GadgetView {
     bumpers: { mesh: THREE.Object3D }[],
     movers: THREE.Object3D[],
     private glow: THREE.Texture,
-    plain: THREE.Material,
+    private plain: THREE.Material,
   ) {
     const d = c.d, k = d.gadgets!, parts = new Map<string, THREE.BufferGeometry>(), found: THREE.Mesh[] = []
     const flume = flumeMaterial()
+    this.own.push(flume)
     scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
       if (o.name.startsWith('part_')) found.push(o)
@@ -180,7 +183,14 @@ export class GadgetView {
   private put<T extends THREE.Object3D>(o: T, x: number, y: number, z: number) {
     o.position.set(x, z, -y)
     this.group.add(o)
+    if ((o instanceof THREE.Mesh || o instanceof THREE.Sprite) && o.material !== this.plain) this.own.push(o.material)
     return o
+  }
+
+  /** Frees what only this island uses; the glow texture and the plain material are shared. */
+  dispose() {
+    this.board?.t.dispose()
+    for (const m of this.own) m.dispose()
   }
 
   private sprite(color: string, opacity: number) {

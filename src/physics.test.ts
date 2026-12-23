@@ -183,6 +183,9 @@ describe('geysers', () => {
       expect(t - start).toBeCloseTo(wait, 1)
       while (b.phase !== 'rest' && b.phase !== 'lost' && t < start + 20) b.step((t += DT))
       expect(b.phase).toBe('rest')
+      // One vent may land the ball on the next, but none fires twice for the same visit.
+      const fired = b.hits.filter((h) => h.kind === 'geyser').map((h) => h.index)
+      expect(new Set(fired).size).toBe(fired.length)
       expect(b.z).toBeGreaterThan(c.laneZ(...g.target) - 0.6)
     }
   })
@@ -219,6 +222,12 @@ describe('castle', () => {
     b.shoot(0, 1, 0.45)
     for (let t = gate!.shut + gate!.move; b.y < gate!.y + 0.5; ) b.step((t += DT))
     expect(b.hits).toEqual([])
+  })
+  it('faces the doors from anywhere in the courtyard', () => {
+    for (const x of [-3, -1, 0, 1.4, 3]) for (const y of [-1.8, 0, 1.5, 2.1]) {
+      const [dx, dy] = c.guide(x, y)
+      expect(dy).toBeGreaterThan(Math.abs(dx))
+    }
   })
   it('nudges a ball out from under the gate', () => {
     const b = new Ball(c)
