@@ -55,6 +55,10 @@ The server checks names and scores, but the game runs in the player's browser, s
 | `src/main.ts` | Controls, camera, game flow |
 | `src/leaderboard.ts` | Saving a round, placing, and the leaderboard window |
 | `server/`, `api/` | Leaderboard checks, ranking and storage |
+| `src/sound/` | Instruments, the ten tunes, the player and the sound effects, all generated in the browser |
+| `src/audio.ts`, `soundmenu.ts` | Volume, saved choices, and the sound menu |
+| `src/vfx.ts` | Ball trail, splashes, sparks and confetti, each with its sound |
+| `tools/render-soundtrack.mjs` | Records the tunes to WAV and prints their levels |
 
 To rebuild the assets, install [Blender 4.5](https://www.blender.org/download/lts/4-5/), add `scipy`, `shapely` and `pillow` to its bundled Python, and run:
 

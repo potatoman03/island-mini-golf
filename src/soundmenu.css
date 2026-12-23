@@ -1,0 +1,45 @@
+:is([data-screen='start'], [data-screen='end']) #tools { opacity: 1; pointer-events: auto; top: max(14px, env(safe-area-inset-top)); z-index: 1; }
+
+#sound { position: fixed; inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(430px, calc(100vw - 32px)); height: max-content; max-height: min(690px, calc(100dvh - 32px)); border: 0; padding: 0; border-radius: 22px; background: var(--cream); color: var(--ink); box-shadow: 0 6px 0 #a8683c80; overflow: hidden; }
+#sound[open] { display: flex; flex-direction: column; animation: sound-in .3s cubic-bezier(.2, .8, .2, 1); }
+#sound::backdrop { background: #3b241759; }
+@keyframes sound-in { from { transform: translate(-50%, calc(-50% + 40px)); opacity: 0; } }
+#sound > * { padding-inline: 24px; flex: none; }
+#sound header { display: flex; justify-content: space-between; align-items: center; padding-block: 18px 6px; }
+#sound h2 { font-size: 2rem; line-height: 1.1; }
+#sound .icon { background: #ecd3a6; box-shadow: none; margin-right: -6px; }
+#sound label { margin: 0; font-size: 1.05rem; cursor: pointer; }
+#sound p { font-weight: 550; font-size: .95rem; color: var(--soft); padding-bottom: 6px; }
+
+#sound .switch { display: flex; justify-content: space-between; align-items: center; min-height: 50px; }
+#sound .switch input { appearance: none; width: 58px; height: 34px; padding: 0; border-radius: 17px; background: #a37a62; position: relative; cursor: pointer; transition: background .2s; }
+#sound .switch input::after { content: ''; position: absolute; left: 4px; top: 4px; width: 26px; height: 26px; border-radius: 50%; background: var(--cream); transition: transform .2s; }
+#sound .switch input:checked { background: var(--red); }
+#sound .switch input:checked::after { transform: translateX(24px); }
+
+#sound .level { display: grid; grid-template-columns: 70px 1fr 34px; gap: 14px; align-items: center; min-height: 50px; }
+#sound output { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--soft); }
+#sound [type='range'] { appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0; margin: 0; background: none; cursor: pointer; touch-action: pan-y; }
+#sound [type='range']::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: linear-gradient(var(--red), var(--red)) 0 / var(--at) 100% no-repeat #e6cb9b; }
+#sound [type='range']::-moz-range-track { height: 12px; border-radius: 6px; background: linear-gradient(var(--red), var(--red)) 0 / var(--at) 100% no-repeat #e6cb9b; }
+#sound [type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -9px; border-radius: 50%; background: var(--red); border: 4px solid var(--cream); box-shadow: 0 0 0 2px var(--red); }
+#sound [type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--red); border: 4px solid var(--cream); box-shadow: 0 0 0 2px var(--red); }
+#sound.off :is(.levels, .tunes) { opacity: .55; }
+
+#sound h3 { font: 650 1.05rem 'Figtree Variable', system-ui, sans-serif; padding-block: 8px; }
+#sound .tunes { position: relative; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 18px; border-top: 2px solid #ead2a8; }
+#sound .tune { position: relative; display: block; }
+#sound .tune input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; }
+#sound .tune span { display: block; padding: 8px 12px 9px; border-radius: 14px; line-height: 1.25; }
+#sound .tune b { display: block; font-weight: 650; }
+#sound .tune small { font-size: .9rem; font-weight: 550; color: var(--soft); }
+#sound .tune:hover span { background: #f7e3bd; }
+#sound .tune :checked + span { background: var(--red); color: var(--cream); }
+#sound .tune :checked + span small { color: #ffe1c4; }
+#sound :is([type='range'], [type='checkbox'], button):focus-visible, #sound .tune :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+@media (max-height: 560px) {
+  #sound[open] { overflow-y: auto; scroll-padding-top: 66px; }
+  #sound .tunes { overflow: visible; flex: none; }
+  #sound header { position: sticky; top: 0; z-index: 1; padding-block: 10px 6px; background: var(--cream); }
+}
