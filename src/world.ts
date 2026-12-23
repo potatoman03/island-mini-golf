@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { HOLES } from './holes'
 import { Course, moverPose, type CourseData } from './physics'
 import { fallsMaterial, patch, shared, skyMaterial, SUN, SUN_DIR, waterMaterial } from './shaders'
 
-export const OFFSETS = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(84, 6, -30), new THREE.Vector3(160, 11, 14)]
+export const OFFSETS = HOLES.map((h) => new THREE.Vector3(...h.at))
 /** Course space (z up) to three.js space (y up). */
 export const v3 = (x: number, y: number, z: number, out = new THREE.Vector3()) => out.set(x, z, -y)
 
@@ -19,7 +20,9 @@ const NO_SHADOW = new Set(['reed', 'daisy', 'tulip', 'poppy', 'lily', 'grass'])
 
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const tex = new THREE.TextureLoader()
-const url = (f: string) => `${import.meta.env.BASE_URL}assets/${f}`
+// Hashed file names, so browsers can keep every asset for good.
+const files = import.meta.glob('./assets/*', { query: '?url', import: 'default', eager: true }) as Record<string, string>
+const url = (f: string) => files[`./assets/${f}`]
 
 async function texture(f: string, srgb = true) {
   const t = await tex.loadAsync(url(f))
@@ -49,6 +52,7 @@ const grassMat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side:
 }
 
 export interface Island {
+  ground: THREE.MeshLambertMaterial
   course: Course
   group: THREE.Group
   movers: THREE.Object3D[]
@@ -65,7 +69,7 @@ export class World {
   ball!: THREE.Mesh
   private sky: THREE.Mesh
   private clouds: { s: THREE.Sprite; v: number }[] = []
-  private balloon!: THREE.Object3D
+  private balloon?: THREE.Object3D
   private birds: THREE.Group[] = []
   private motes!: THREE.Points
   private glow: THREE.Texture
@@ -80,7 +84,7 @@ export class World {
     s.add(this.sun, this.sun.target)
     this.sun.castShadow = true
     const c = this.sun.shadow
-    c.mapSize.setScalar(lite ? 2048 : 4096)
+    c.mapSize.setScalar(lite ? 3072 : 4096)
     c.bias = -0.0004
     c.normalBias = 0.035
     c.radius = 2.5
@@ -102,10 +106,29 @@ export class World {
     return new THREE.CanvasTexture(c)
   }
 
-  async loadKit() {
-    const [k, leaf, ...cl] = await Promise.all([gltf.loadAsync(url('kit.glb')), texture('leaf.webp'), ...[0, 1, 2].map((i) => tex.loadAsync(url(`cloud${i}.webp`)))])
-    leafMat.map = leaf
-    k.scene.traverse((o) => {
+  /** Starts every download for an island at once; safe to call early and repeatedly. */
+  private fetches = new Map<string, Promise<unknown>>()
+  private once<T>(key: string, get: () => Promise<T>) {
+    if (!this.fetches.has(key)) this.fetches.set(key, get())
+    return this.fetches.get(key) as Promise<T>
+  }
+  prefetch(h: number) {
+    return this.once(`island${h}`, () =>
+      Promise.all([
+        fetch(url(`course${h}.json`)).then((r) => r.json()) as Promise<CourseData>,
+        fetch(url(`height${h}.bin`)).then((r) => r.arrayBuffer()),
+        gltf.loadAsync(url(`island${h}.glb`)),
+        texture(`albedo${h}.webp`),
+        texture(`light${h}.webp`),
+      ]),
+    )
+  }
+  prefetchKit() {
+    return this.once('kit', () => Promise.all([gltf.loadAsync(url('kit.glb')), texture('leaf.webp')]))
+  }
+
+  private addParts(scene: THREE.Object3D) {
+    scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         // Meshopt quantisation leaves a decode transform on the node; bake it in so instances can share geometry.
         o.updateWorldMatrix(true, false)
@@ -119,6 +142,21 @@ export class World {
         this.kit.set(o.name, m)
       }
     })
+  }
+
+  /** Obstacle parts the first island does not use, plus the drifting sky. */
+  loadExtras() {
+    return this.once('extras', async () => {
+      const [k, ...cl] = await Promise.all([gltf.loadAsync(url('extras.glb')), ...[0, 1, 2].map((i) => tex.loadAsync(url(`cloud${i}.webp`)))])
+      this.addParts(k.scene)
+      this.makeSky(cl)
+    })
+  }
+
+  async loadKit() {
+    const [k, leaf] = await this.prefetchKit()
+    leafMat.map = leaf
+    this.addParts(k.scene)
     const env = new THREE.PMREMGenerator(this.renderer)
     const es = new THREE.Scene()
     es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial()))
@@ -127,6 +165,11 @@ export class World {
     this.ball.castShadow = true
     this.scene.add(this.ball)
 
+    this.makeBirds()
+    this.makeMotes()
+  }
+
+  private makeSky(cl: THREE.Texture[]) {
     for (const t of cl) t.colorSpace = THREE.SRGBColorSpace
     const rnd = mulberry(7)
     const n = this.lite ? 34 : 60
@@ -146,8 +189,6 @@ export class World {
     this.balloon = new THREE.Mesh(this.kit.get('balloon')!.geometry, plain)
     this.balloon.scale.setScalar(2.2)
     this.scene.add(this.balloon)
-    this.makeBirds()
-    this.makeMotes()
   }
 
   private makeBirds() {
@@ -182,13 +223,9 @@ export class World {
   }
 
   async loadIsland(h: number) {
-    const [data, heights, g, albedo, light] = await Promise.all([
-      fetch(url(`course${h}.json`)).then((r) => r.json()) as Promise<CourseData>,
-      fetch(url(`height${h}.bin`)).then((r) => r.arrayBuffer()),
-      gltf.loadAsync(url(`island${h}.glb`)),
-      texture(`albedo${h}.webp`),
-      texture(`light${h}.webp`),
-    ])
+    const [data, heights, g, albedo, light] = await this.prefetch(h)
+    this.fetches.delete(`island${h}`)
+    if (h > 1) await this.loadExtras()
     const course = new Course(data, heights)
     const group = new THREE.Group()
     group.position.copy(OFFSETS[h - 1])
@@ -257,9 +294,43 @@ export class World {
     this.mist(group, data)
 
     this.scene.add(group)
-    const isl: Island = { course, group, movers, bumpers, barrel, flag }
+    const isl: Island = { ground: groundMat as THREE.MeshLambertMaterial, course, group, movers, bumpers, barrel, flag }
     this.islands[h - 1] = isl
     return isl
+  }
+
+  /** Swaps in the sharp ground texture for the hole being played, and only that one, to keep memory low. */
+  private sharp = 0
+  async sharpen(h: number) {
+    if (this.sharp === h || !this.islands[h - 1]) return
+    this.sharp = h
+    const isl = this.islands[h - 1], t = await texture(`albedo${h}_${this.lite ? 'md' : 'hd'}.webp`)
+    if (this.sharp !== h || this.islands[h - 1] !== isl) return t.dispose()
+    t.anisotropy = isl.ground.map!.anisotropy
+    this.renderer.initTexture(t)
+    isl.ground.map!.dispose()
+    isl.ground.map = t
+  }
+
+  /** Frees an island the player has left behind. Kit geometry is shared, so it stays. */
+  drop(h: number) {
+    const isl = this.islands[h - 1]
+    if (!isl) return
+    const shared = new Set([...this.kit.values()].map((m) => m.geometry))
+    isl.group.traverse((o) => {
+      if (o instanceof THREE.InstancedMesh) o.dispose()
+      if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
+        if (!shared.has(o.geometry)) o.geometry.dispose()
+        const m = o.material as THREE.MeshLambertMaterial
+        if (m.lightMap) {
+          m.map?.dispose()
+          m.lightMap.dispose()
+          m.dispose()
+        }
+      }
+    })
+    this.scene.remove(isl.group)
+    delete this.islands[h - 1]
   }
 
   private clothMaterial() {
@@ -380,7 +451,7 @@ export class World {
       if (c.s.position.x > 330) c.s.position.x = -210
     }
     const a = t * 0.025
-    this.balloon.position.set(62 + Math.cos(a) * 80, 13 + Math.sin(t * 0.3) * 1.2, -14 + Math.sin(a) * 54)
+    this.balloon?.position.set(62 + Math.cos(a) * 80, 13 + Math.sin(t * 0.3) * 1.2, -14 + Math.sin(a) * 54)
     this.birds.forEach((b, i) => {
       const q = t * 0.16 + i * 0.13, r = 24 + (i % 3) * 1.6
       b.position.set(look.x + Math.cos(q) * r, look.y + 11 + Math.sin(t * 0.5 + i) + (i % 2), look.z + Math.sin(q) * r)

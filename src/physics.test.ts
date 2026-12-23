@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { Ball, Course, DT, type CourseData } from './physics'
 
 const load = (h: number) => {
-  const b = readFileSync(`public/assets/height${h}.bin`)
-  return new Course(JSON.parse(readFileSync(`public/assets/course${h}.json`, 'utf8')) as CourseData, b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer)
+  const b = readFileSync(`src/assets/height${h}.bin`)
+  return new Course(JSON.parse(readFileSync(`src/assets/course${h}.json`, 'utf8')) as CourseData, b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer)
 }
 
 function play(c: Course, from: [number, number], ang: number, p: number, t0: number) {
