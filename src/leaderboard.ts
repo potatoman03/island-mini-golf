@@ -33,7 +33,7 @@ const unsent = (): Unsent[] => {
     return []
   }
 }
-const keep = (r: Unsent) => write('skylinks.unsent', JSON.stringify([...unsent().filter((q) => q.id !== r.id), r].slice(-5)))
+const keep = (r: Unsent) => write('skylinks.unsent', JSON.stringify([...unsent().filter((q) => q.id !== r.id), r]))
 const forget = (r: Unsent) => write('skylinks.unsent', JSON.stringify(unsent().filter((q) => q.id !== r.id)))
 
 /* ---------------------------------------------------------------- requests */
