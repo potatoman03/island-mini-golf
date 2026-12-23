@@ -164,6 +164,11 @@ export class Course {
         if (q < best) [best, bp, bs, bt] = [q, k, i, t]
       }
     })
+    const doors = this.d.gadgets?.doors
+    if (doors && bp === 0 && y > doors.y - 4.5) {
+      const near = doors.xs.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a))
+      return [near - x, doors.y + 1 - y]
+    }
     // Off the main lanes there is a side lane with a big geyser: face that.
     const vent = best > 2.3 && this.d.gadgets?.geysers?.find((g) => g.big && hyp(g.x - x, g.y - y) > 0.3)
     if (vent) return [vent.x - x, vent.y - y]

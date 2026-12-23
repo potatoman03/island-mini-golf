@@ -167,6 +167,12 @@ describe('castle', () => {
     for (let t = gate!.shut + gate!.move; b.y < gate!.y + 0.5; ) b.step((t += DT))
     expect(b.hits).toEqual([])
   })
+  it('faces the doors from anywhere in the courtyard', () => {
+    for (const x of [-3, -1, 0, 1.4, 3]) for (const y of [-1.8, 0, 1.5, 2.1]) {
+      const [dx, dy] = c.guide(x, y)
+      expect(dy).toBeGreaterThan(Math.abs(dx))
+    }
+  })
   it('nudges a ball out from under the gate', () => {
     const b = new Ball(c)
     b.place(0.3, gate!.y)
