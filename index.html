@@ -27,6 +27,8 @@
           <input id="name" maxlength="14" autocomplete="nickname" placeholder="Your name" enterkeyhint="go" />
           <button id="play" class="btn">Play</button>
         </div>
+        <p class="note">Your name and score go on the public leaderboard.</p>
+        <button id="s-board" type="button" class="btn quiet">Leaderboard</button>
       </form>
       <p id="best" class="small"></p>
     </main>
@@ -52,6 +54,11 @@
       <div class="card">
         <h2 id="e-title"></h2>
         <p id="e-text"></p>
+        <div id="e-board" class="placing" hidden>
+          <p id="e-place" role="status"></p>
+          <button id="e-again" type="button" class="link" hidden>Try again</button>
+          <button id="e-open" type="button" class="link">Leaderboard</button>
+        </div>
         <table>
           <thead><tr><th scope="col">Island</th><th scope="col">Par</th><th scope="col">Strokes</th></tr></thead>
           <tbody id="e-rows"></tbody>
@@ -63,6 +70,16 @@
         </div>
       </div>
     </main>
+
+    <dialog id="lb" aria-labelledby="lb-title">
+      <header>
+        <h2 id="lb-title">Leaderboard</h2>
+        <button id="lb-close" type="button" class="icon" aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+      </header>
+      <p id="lb-note" role="status"></p>
+      <button id="lb-retry" type="button" class="btn quiet" hidden>Try again</button>
+      <ol id="lb-rows"></ol>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

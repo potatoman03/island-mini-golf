@@ -1,8 +1,10 @@
 import '@fontsource/caprasimo/latin-400.css'
 import '@fontsource-variable/figtree/wght.css'
 import './style.css'
+import './leaderboard.css'
 import * as THREE from 'three'
 import { Audio } from './audio'
+import { finishRound } from './leaderboard'
 import { Ball, DT, R, type Hit } from './physics'
 import { HOLES, PAR } from './holes'
 import { scorecard, share } from './share'
@@ -218,6 +220,7 @@ function end() {
   $('e-text').textContent = `You finished ${versus(diff)}.` + (record ? (best ? ' That is your new best.' : '') : ` Your best is ${best}.`)
   $('e-rows').innerHTML = HOLES.map((h, k) => `<tr><td>${h.name}</td><td>${h.par}</td><td>${scores[k]}</td></tr>`).join('')
   $('e-foot').innerHTML = `<tr><th scope="row">Total</th><td>${PAR}</td><td>${total}</td></tr>`
+  finishRound(player, scores)
   hint(null)
   screen('end')
   go('end')
