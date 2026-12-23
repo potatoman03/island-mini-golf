@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { GadgetView } from './gadgets-view'
 import { HOLES } from './holes'
 import { Course, moverPose, type CourseData } from './physics'
+import { RideView } from './rideview'
 import { fallsMaterial, patch, shared, skyMaterial, SUN, SUN_DIR, waterMaterial } from './shaders'
 
 export const OFFSETS = HOLES.map((h) => new THREE.Vector3(...h.at))
@@ -59,6 +61,8 @@ export interface Island {
   bumpers: { mesh: THREE.Object3D; pop: number }[]
   barrel?: THREE.Object3D
   flag: THREE.Group
+  ride?: RideView
+  gadgets?: GadgetView
 }
 
 export class World {
@@ -259,6 +263,7 @@ export class World {
       }
     })
     group.add(g.scene)
+    const ride = data.ride ? new RideView(data.ride, group) : undefined
     this.plant(group, data)
     this.grow(group, course, albedo)
 
@@ -301,7 +306,8 @@ export class World {
     this.mist(group, data)
 
     this.scene.add(group)
-    const isl: Island = { ground: groundMat as THREE.MeshLambertMaterial, course, group, movers, bumpers, barrel, flag }
+    const isl: Island = { ground: groundMat as THREE.MeshLambertMaterial, course, group, movers, bumpers, barrel, flag, ride }
+    if (data.gadgets) isl.gadgets = new GadgetView(group, course, g.scene, bumpers, movers, this.glow, plain, seeThrough)
     this.islands[h - 1] = isl
     return isl
   }
@@ -345,6 +351,7 @@ export class World {
         }
       }
     })
+    isl.gadgets?.dispose()
     this.scene.remove(isl.group)
     delete this.islands[h - 1]
   }
@@ -405,7 +412,7 @@ export class World {
     const near = [0, 0, 0], spots: number[][] = []
     for (let t = 0; t < want; t++) {
       const x = d.origin[0] + rnd() * d.size, y = d.origin[1] + rnd() * d.size, z = c.terrainZ(x, y)
-      if (z < d.level + 0.16 || z < -3 || c.onLane(x, y)) continue
+      if (z < c.waterZ(x, y) + 0.16 || z < -3 || c.onLane(x, y) || d.clearings?.some(([a, b, r]) => Math.hypot(x - a, y - b) < r)) continue
       c.nearestWall(x, y, near)
       if (near[0] < 0.42) continue
       if (Math.abs(c.terrainZ(x + 0.3, y) - z) + Math.abs(c.terrainZ(x, y + 0.3) - z) > 0.42) continue
@@ -456,6 +463,7 @@ export class World {
           o.scale.set(1 + k, 1 - k, 1)
         }
       })
+      isl.gadgets?.update(t)
       for (const b of isl.bumpers) {
         b.pop = Math.max(0, b.pop - dt * 2.4)
         const k = Math.sin(b.pop * 18) * b.pop * 0.35

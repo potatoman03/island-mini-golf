@@ -1,129 +1,167 @@
+import { Effects, type EffectName, type LoopName } from './sound/effects'
+import { hall, master, Music } from './sound/music'
+import { ISLAND_TUNES, TRACKS, type TrackId } from './sound/tracks'
+
+export type Choice = TrackId | 'auto'
+export interface SoundSettings {
+  on: boolean
+  /** 0 to 1, as shown on the sliders. */
+  music: number
+  effects: number
+  track: Choice
+}
+const KEY = 'skylinks.sound'
+
+export function loadSettings(): SoundSettings {
+  const s: SoundSettings = { on: localStorage.getItem('skylinks.muted') !== '1', music: 0.6, effects: 0.8, track: 'auto' }
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+    const level = (x: unknown, d: number) => (typeof x === 'number' && x >= 0 && x <= 1 ? x : d)
+    if (typeof v.on === 'boolean') s.on = v.on
+    s.music = level(v.music, s.music)
+    s.effects = level(v.effects, s.effects)
+    if (v.track in TRACKS) s.track = v.track
+  } catch {
+    /* Unreadable settings: start fresh. */
+  }
+  return s
+}
+
 /** Every sound is synthesised, so there is nothing to download. */
 export class Audio {
+  settings = loadSettings()
   private ctx?: AudioContext
-  private out!: GainNode
-  private noise!: AudioBuffer
-  muted = localStorage.getItem('skylinks.muted') === '1'
+  private band?: Music
+  private fx?: Effects
+  private musicOut!: GainNode
+  private fxOut!: GainNode
+  private place: TrackId = 'start'
+
+  constructor() {
+    // Phones only allow sound from inside a tap. Every tap checks, because a call or a locked screen can stop it again.
+    for (const e of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => this.start(), { capture: true, passive: true })
+    const sleep = () => {
+      if (document.hidden) void this.ctx?.suspend()
+      else if (this.settings.on) void this.ctx?.resume().catch(() => {})
+    }
+    document.addEventListener('visibilitychange', sleep)
+    addEventListener('pagehide', () => void this.ctx?.suspend())
+    addEventListener('pageshow', sleep)
+  }
 
   start() {
-    if (this.ctx) return void this.ctx.resume()
-    const c = (this.ctx = new AudioContext())
-    this.out = c.createGain()
-    this.out.gain.value = this.muted ? 0 : 0.7
-    this.out.connect(c.destination)
-    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)
-    const d = this.noise.getChannelData(0)
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
-    this.ambience()
+    if (document.hidden || !this.settings.on) return
+    if (!this.ctx) this.build()
+    // iPhones also report "interrupted", which the types do not know about.
+    if (this.ctx!.state !== 'running') void this.ctx!.resume().catch(() => {})
   }
 
-  toggle() {
-    this.muted = !this.muted
-    localStorage.setItem('skylinks.muted', this.muted ? '1' : '0')
-    if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.7, this.ctx.currentTime, 0.05)
-    return this.muted
+  private build() {
+    const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' })), out = master(c), room = hall(c)
+    this.musicOut = c.createGain()
+    this.fxOut = c.createGain()
+    this.musicOut.gain.value = this.level('music')
+    this.fxOut.gain.value = this.level('effects')
+    this.musicOut.connect(out)
+    this.fxOut.connect(out)
+    const back = c.createGain()
+    back.gain.value = 0.7
+    room.connect(back).connect(this.fxOut)
+    this.band = new Music(c, this.musicOut)
+    this.fx = new Effects(c, this.fxOut, room, (to, hold) => this.band!.duck(to, hold))
+    this.ambience(c)
+    this.retune()
   }
 
-  private tone(f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'sine', delay = 0) {
+  /** Squared, because ears hear loudness that way. */
+  private level(k: 'music' | 'effects') {
+    return this.settings[k] ** 2 * (k === 'music' ? 1.25 : 1.1)
+  }
+
+  set(change: Partial<SoundSettings>) {
+    Object.assign(this.settings, change)
+    localStorage.setItem(KEY, JSON.stringify(this.settings))
     const c = this.ctx
+    if (this.settings.on) this.start()
+    else if (c) void c.suspend()
     if (!c) return
-    const t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain()
-    o.type = type
-    o.frequency.setValueAtTime(f0, t)
-    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur)
-    g.gain.setValueAtTime(0, t)
-    g.gain.linearRampToValueAtTime(vol, t + 0.006)
-    g.gain.exponentialRampToValueAtTime(0.0008, t + dur)
-    o.connect(g).connect(this.out)
-    o.start(t)
-    o.stop(t + dur + 0.02)
+    this.musicOut.gain.setTargetAtTime(this.level('music'), c.currentTime, 0.03)
+    this.fxOut.gain.setTargetAtTime(this.level('effects'), c.currentTime, 0.03)
+    this.retune()
   }
 
-  private hiss(freq: number, q: number, dur: number, vol: number, type: BiquadFilterType = 'bandpass', delay = 0) {
-    const c = this.ctx
-    if (!c) return
-    const t = c.currentTime + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain()
-    s.buffer = this.noise
-    f.type = type
-    f.frequency.value = freq
-    f.Q.value = q
-    g.gain.setValueAtTime(vol, t)
-    g.gain.exponentialRampToValueAtTime(0.0008, t + dur)
-    s.connect(f).connect(g).connect(this.out)
-    s.start(t, Math.random())
-    s.stop(t + dur + 0.02)
+  /** Tell the band where we are: a hole number, or the start or end screen. */
+  scene(at: number | 'start' | 'end') {
+    this.place = typeof at === 'number' ? ISLAND_TUNES[(at - 1) % ISLAND_TUNES.length] : at
+    this.retune()
+  }
+  private retune() {
+    const { track, music } = this.settings
+    void this.band?.play(music === 0 ? null : track === 'auto' ? this.place : track)
   }
 
-  putt(p: number) {
-    this.tone(900 + p * 300, 320, 0.09, 0.3 + p * 0.3, 'triangle')
-    this.hiss(2600, 1, 0.05, 0.2 + p * 0.3)
-  }
-  knock(p: number) {
-    const v = Math.min(1, p / 6)
-    this.tone(420 + v * 160, 190, 0.09, 0.12 + v * 0.3, 'triangle')
-    this.hiss(1500, 1.5, 0.05, v * 0.25)
-  }
-  wood(p: number) {
-    const v = Math.min(1, p / 6)
-    this.tone(260, 120, 0.16, 0.25 + v * 0.3, 'triangle')
-    this.hiss(700, 2, 0.08, 0.3)
-  }
-  boing() {
-    this.tone(190, 520, 0.12, 0.35)
-    this.tone(520, 240, 0.28, 0.25, 'sine', 0.1)
-  }
-  land(p: number) {
-    this.tone(170, 75, 0.12, Math.min(0.5, p * 0.09))
-    this.hiss(500, 0.7, 0.09, Math.min(0.3, p * 0.05), 'lowpass')
-  }
-  cup() {
-    this.tone(700, 240, 0.08, 0.35, 'triangle')
-    this.tone(420, 180, 0.1, 0.3, 'triangle', 0.09)
-    this.tone(340, 150, 0.12, 0.22, 'triangle', 0.18)
-  }
-  cheer(good: boolean) {
-    const n = good ? [523, 659, 784, 1047, 1319] : [523, 659, 784]
-    n.forEach((f, i) => this.tone(f, f, 0.5, 0.16, 'triangle', 0.3 + i * 0.09))
-  }
-  splash() {
-    this.hiss(900, 0.6, 0.55, 0.6, 'lowpass')
-    this.hiss(3200, 0.8, 0.35, 0.2, 'bandpass', 0.05)
-    this.tone(300, 90, 0.22, 0.25)
-  }
-  fuse() {
-    this.hiss(5200, 2, 1.25, 0.12, 'highpass')
-  }
-  boom() {
-    this.tone(150, 34, 0.55, 0.8)
-    this.hiss(420, 0.5, 0.5, 0.7, 'lowpass')
-  }
-  whoosh() {
-    this.hiss(800, 1.2, 0.8, 0.22)
-    this.tone(260, 780, 0.45, 0.1)
-  }
-  click() {
-    this.tone(620, 820, 0.06, 0.14, 'triangle')
+  /** What is on the speakers now, for tests. */
+  get status() {
+    return { state: this.ctx?.state ?? 'none', tune: this.band?.now ?? null, time: this.ctx?.currentTime ?? 0 }
   }
 
-  private ambience() {
-    const c = this.ctx!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain()
-    s.buffer = this.noise
+  private get live() {
+    return this.ctx?.state === 'running' && this.settings.effects > 0 ? this.fx : undefined
+  }
+  putt = (p: number) => this.live?.putt(p)
+  wall = (p: number) => this.live?.wall(p)
+  bumper = () => this.live?.bumper()
+  land = (p: number, where?: 'grass' | 'sand') => this.live?.land(p, where)
+  jump = (p: number) => this.live?.jump(p)
+  sand = () => this.live?.sand()
+  cup = () => this.live?.cup()
+  result = (overPar: number, ace: boolean) => this.live?.result(overPar, ace)
+  firework = () => this.live?.firework()
+  splash = (p: number) => this.live?.splash(p)
+  lost = () => this.live?.lost()
+  mover = (kind: string, p: number) => this.live?.mover(kind, p)
+  cannonLoad = () => this.live?.cannonLoad()
+  cannonFire = () => this.live?.cannonFire()
+  fly = () => this.live?.fly()
+  click = () => this.live?.click()
+  /** One-off sounds for the obstacles on holes 4 to 8. */
+  effect = (n: EffectName) => this.live?.effect(n)
+  /** Sounds that last: call every frame with a level from 0 to 1. */
+  loop = (n: LoopName, level: number) => this.live?.loop(n, level)
+  tick = (dt: number) => this.live?.tick(dt)
+
+  /** Wind, and now and then a bird. */
+  private ambience(c: AudioContext) {
+    const n = c.sampleRate * 3, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0)
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain()
+    s.buffer = b
     s.loop = true
     f.type = 'lowpass'
     f.frequency.value = 480
-    g.gain.value = 0.028
+    g.gain.value = 0.022
     l.frequency.value = 0.09
-    lg.gain.value = 0.012
+    lg.gain.value = 0.01
     l.connect(lg).connect(g.gain)
-    s.connect(f).connect(g).connect(this.out)
+    s.connect(f).connect(g).connect(this.fxOut)
     s.start()
     l.start()
     const chirp = () => {
-      if (!document.hidden && !this.muted) {
-        const b = 2300 + Math.random() * 1500, n = 2 + Math.floor(Math.random() * 4)
-        for (let i = 0; i < n; i++) this.tone(b * (1 + Math.random() * 0.15), b * 1.25, 0.07, 0.018, 'sine', i * 0.11)
+      if (c.state === 'running') {
+        const f0 = 2300 + Math.random() * 1500, k = 2 + Math.floor(Math.random() * 4)
+        for (let i = 0; i < k; i++) {
+          const t = c.currentTime + i * 0.11, o = c.createOscillator(), v = c.createGain(), h = f0 * (1 + Math.random() * 0.15)
+          o.frequency.setValueAtTime(h, t)
+          o.frequency.exponentialRampToValueAtTime(h * 1.2, t + 0.07)
+          v.gain.setValueAtTime(0, t)
+          v.gain.linearRampToValueAtTime(0.013, t + 0.012)
+          v.gain.exponentialRampToValueAtTime(0.0005, t + 0.075)
+          o.connect(v).connect(this.fxOut)
+          o.start(t)
+          o.stop(t + 0.09)
+        }
       }
-      setTimeout(chirp, 2500 + Math.random() * 6000)
+      setTimeout(chirp, 3500 + Math.random() * 8000)
     }
     setTimeout(chirp, 1500)
   }

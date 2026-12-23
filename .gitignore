@@ -6,3 +6,4 @@ __pycache__
 .vercel
 *.blend1
 *.log
+.env*.local

@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f3b27a" />
     <title>Skylinks: mini golf in the clouds</title>
-    <meta name="description" content="Three floating islands, one little ball. Pull back, let go, and play mini golf in your browser." />
+    <meta name="description" content="Floating islands, one little ball. Pull back, let go, and play mini golf in your browser." />
     <meta property="og:title" content="Skylinks: mini golf in the clouds" />
-    <meta property="og:description" content="Three floating islands, one little ball. Pull back, let go." />
+    <meta property="og:description" content="Floating islands, one little ball. Pull back, let go." />
     <meta property="og:image" content="/og.jpg" />
     <link rel="preload" as="image" type="image/webp" href="/src/assets/title-wide.webp" media="(min-aspect-ratio: 1/1)" />
     <link rel="preload" as="image" type="image/webp" href="/src/assets/title-tall.webp" media="(max-aspect-ratio: 1/1)" />
@@ -20,13 +20,15 @@
 
     <main id="start" class="screen">
       <h1>Skylinks</h1>
-      <p class="lede">Mini golf across three islands in the sky.</p>
+      <p class="lede">Mini golf across floating islands in the sky.</p>
       <form id="join" onsubmit="event.preventDefault(); window.early = true">
         <label for="name">Name on the scorecard</label>
         <div class="row">
           <input id="name" maxlength="14" autocomplete="nickname" placeholder="Your name" enterkeyhint="go" />
           <button id="play" class="btn">Play</button>
         </div>
+        <p class="note">Your name and score go on the public leaderboard.</p>
+        <button id="s-board" type="button" class="btn quiet">Leaderboard</button>
       </form>
       <p id="best" class="small"></p>
     </main>
@@ -36,7 +38,7 @@
       <div class="plate strokes"><b id="h-strokes">0</b><span id="h-label">strokes</span></div>
     </header>
     <div id="tools">
-      <button id="mute" class="icon" aria-label="Mute sound"></button>
+      <button id="mute" class="icon" aria-label="Sound settings"></button>
     </div>
     <p id="hint"></p>
     <div id="power" aria-hidden="true"><i></i></div>
@@ -52,6 +54,11 @@
       <div class="card">
         <h2 id="e-title"></h2>
         <p id="e-text"></p>
+        <div id="e-board" class="placing" hidden>
+          <p id="e-place" role="status"></p>
+          <button id="e-again" type="button" class="link" hidden>Try again</button>
+          <button id="e-open" type="button" class="link">Leaderboard</button>
+        </div>
         <table>
           <thead><tr><th scope="col">Island</th><th scope="col">Par</th><th scope="col">Strokes</th></tr></thead>
           <tbody id="e-rows"></tbody>
@@ -63,6 +70,16 @@
         </div>
       </div>
     </main>
+
+    <dialog id="lb" aria-labelledby="lb-title">
+      <header>
+        <h2 id="lb-title">Leaderboard</h2>
+        <button id="lb-close" type="button" class="icon" aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+      </header>
+      <p id="lb-note" role="status"></p>
+      <button id="lb-retry" type="button" class="btn quiet" hidden>Try again</button>
+      <ol id="lb-rows"></ol>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
