@@ -44,6 +44,7 @@ export class Audio {
     if (!c) return
     const t = c.currentTime + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain()
     s.buffer = this.noise
+    s.loop = true
     f.type = type
     f.frequency.value = freq
     f.Q.value = q
