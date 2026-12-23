@@ -82,7 +82,11 @@ tfoot :is(td, th) { border: 0; font-size: 1.3rem; font-weight: 400; }
   #join input { flex: 1; width: 0; min-width: 120px; background: #f1dcb4; }
   #best { position: absolute; left: 24px; right: 24px; text-align: center; bottom: calc(18px + env(safe-area-inset-bottom)); }
   #end { align-items: flex-end; justify-content: center; }
-  .card { padding: 24px; }
+  .card { padding: 20px 24px; }
+  .card > p { margin: 4px 0 12px; }
+  .card th, .card td { padding: 6px 0; }
+  .card table { margin-bottom: 14px; }
+  .placing { margin-bottom: 6px; padding: 6px 14px; }
 }
 @media (max-height: 480px) {
   h1 { font-size: 4rem; }

@@ -41,7 +41,8 @@ class Bits {
     if (this.list.length >= this.max) this.list.shift()
     this.list.push(b)
   }
-  step(dt: number) {
+  /** Bits right in front of the camera shrink, or they would fill the screen. */
+  step(dt: number, eye: THREE.Vector3) {
     if (!this.list.length && !this.mesh.count) return
     this.list = this.list.filter((b) => (b.life -= dt) > 0)
     this.list.forEach((b, i) => {
@@ -49,7 +50,7 @@ class Bits {
       b.v.multiplyScalar(Math.exp(-b.drag * dt))
       b.p.addScaledVector(b.v, dt)
       b.a += b.spin * dt
-      const k = b.life / b.max, s = b.s * Math.min(1, k * 1.8) * (1 + b.grow * (1 - k))
+      const k = b.life / b.max, s = b.s * Math.min(1, k * 1.8) * (1 + b.grow * (1 - k)) * Math.min(1, b.p.distanceTo(eye) / 3)
       this.mesh.setMatrixAt(i, M.compose(b.p, b.spin ? Q.setFromEuler(E.set(b.a, b.a * 0.7, b.a * 0.4)) : Q.identity(), S.setScalar(s)))
       this.mesh.setColorAt(i, b.c)
     })
@@ -408,8 +409,8 @@ export class Show {
     }
     this.audio.tick(dt)
 
-    this.dots.step(dt)
-    this.paper.step(dt)
+    this.dots.step(dt, eye.position)
+    this.paper.step(dt, eye.position)
     for (const r of this.rings) {
       if (!r.m.visible) continue
       const k = (r.t += dt) / r.max
