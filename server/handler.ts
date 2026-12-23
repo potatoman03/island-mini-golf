@@ -2,7 +2,7 @@ import { board, parseRound, placed } from './board.js'
 import type { Store } from './store.js'
 
 export const TAG = 'leaderboard'
-const BODY_MAX = 2000
+export const BODY_MAX = 2000
 const WINDOW = 10 * 60_000
 const PER_WINDOW = 30
 
