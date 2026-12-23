@@ -4,8 +4,8 @@ import { Ball, Course, DT, type CourseData } from './physics'
 import { ridePose } from './ride'
 
 const load = (h: number) => {
-  const b = readFileSync(`public/assets/height${h}.bin`)
-  return new Course(JSON.parse(readFileSync(`public/assets/course${h}.json`, 'utf8')) as CourseData, b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer)
+  const b = readFileSync(`src/assets/height${h}.bin`)
+  return new Course(JSON.parse(readFileSync(`src/assets/course${h}.json`, 'utf8')) as CourseData, b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer)
 }
 
 /** Repeatable stand-in for Math.random. */
@@ -83,7 +83,7 @@ describe.each([1, 2, 3, 4, 6])('hole %i', (h) => {
     const n = Array.from({ length: 8 }, (_, i) => round(c, i + 1, 0.035))
     const avg = n.reduce((a, b) => a + b) / n.length
     console.log(`hole ${h} par ${c.d.par}: ${n.join(' ')} avg ${avg}`)
-    expect(Math.abs(avg - c.d.par)).toBeLessThan(1.6)
+    expect(Math.abs(avg - c.d.par)).toBeLessThan(h > 3 ? 1.1 : 1.6)
   }, 120000)
 })
 

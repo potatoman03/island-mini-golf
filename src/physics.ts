@@ -80,10 +80,14 @@ export const R = 0.15
 const G = 9.8
 const FRICTION = 2.0
 const SAND = 9
-export const V_MAX = 14
+export const V_MAX = 12.5
 export const DT = 1 / 240
 
-export const powerToSpeed = (p: number) => 0.9 + (V_MAX - 0.9) * Math.pow(Math.min(1, Math.max(0, p)), 1.25)
+/**
+ * Rolling distance grows with the square of speed, so speed follows a root of the pull:
+ * half a pull rolls a bit under half as far as a full one, and the last few pixels are never a cliff.
+ */
+export const powerToSpeed = (p: number) => V_MAX * Math.pow(Math.min(1, Math.max(0.004, p)), 0.62)
 
 const hyp = Math.hypot
 
