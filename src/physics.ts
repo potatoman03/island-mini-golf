@@ -318,7 +318,8 @@ export class Ball {
     const gx = (at(this.x + e, this.y) - at(this.x - e, this.y)) / (2 * e)
     const gy = (at(this.x, this.y + e) - at(this.x, this.y - e)) / (2 * e)
 
-    if (this.phase === 'roll' && !on && this.near[0] >= d.curbW - 0.05 && hyp(gx, gy) > 0.7) {
+    const back = 0.4 / (this.speed || 1)
+    if (this.phase === 'roll' && !on && this.near[0] >= d.curbW - 0.05 && hyp(gx, gy) > 0.7 && c.onLane(this.x - this.vx * back, this.y - this.vy * back)) {
       // Leaving the lip of a ledge or ramp: carry the slope we were climbing just before it.
       const v = this.speed || 1, k = 0.3
       const bx = this.x - (this.vx / v) * 0.1, by = this.y - (this.vy / v) * 0.1
@@ -331,6 +332,8 @@ export class Ball {
       const next = this.z + this.vz * DT - 0.5 * G * DT * DT
       if (ground + R < next - 0.004) {
         this.phase = 'air'
+        // Rough banks beside the course are soft: they may hop a ball, never launch it.
+        if (!on && this.near[0] >= d.curbW) this.vz = Math.min(this.vz, 1.5)
         if (this.vz > 0.6) this.hit('jump', this.vz)
       }
     }
