@@ -49,6 +49,9 @@ let zoom = 1
 let player = localStorage.getItem('skylinks.name') ?? ''
 // Rounds of different lengths are not comparable, so each length keeps its own best.
 const BEST = `skylinks.best.${HOLES.length}`
+// Bests saved before that were all for three holes.
+const old = localStorage.getItem('skylinks.best')
+if (old && !localStorage.getItem('skylinks.best.3')) localStorage.setItem('skylinks.best.3', old)
 let card: File | null = null
 let cardAt = 0
 const seen = new Set<string>()
@@ -128,7 +131,7 @@ function go(m: Mode) {
 function tee() {
   go('play')
   void world.sharpen(hole).catch(() => {})
-  if (hole < HOLES.length) void need(hole + 1, true)
+  if (hole < HOLES.length) need(hole + 1, true).catch(() => {})
   const d = isl().course.d
   hint(hole === 1 && !seen.has('putt') ? 'Pull back on the ball, then let go' : null)
   toast(`${d.name}, par ${d.par}`, 1700)
@@ -210,7 +213,7 @@ $('share').onclick = async () => {
   $('share').textContent = said
   setTimeout(() => ($('share').textContent = 'Share scorecard'), 2200)
 }
-$<HTMLInputElement>('name').value = player
+$<HTMLInputElement>('name').value ||= player
 $('join').onsubmit = (e) => {
   e.preventDefault()
   player = $<HTMLInputElement>('name').value.trim() || 'golfer'
@@ -703,12 +706,7 @@ async function boot() {
   const best = localStorage.getItem(BEST)
   if (best) $('best').textContent = `Your best round: ${best} strokes`
   screen('start')
-  if ((window as { early?: boolean }).early) {
-    wanted = true
-    player ||= 'golfer'
-    audio.start()
-    progress()
-  }
+  if ((window as { early?: boolean }).early) $<HTMLFormElement>('join').requestSubmit()
   void world.prefetch(1)
   await world.loadKit()
   await world.loadIsland(1)
@@ -726,7 +724,7 @@ async function boot() {
   b.disabled = false
   b.textContent = 'Play'
   if (wanted) void begin()
-  void world.loadExtras()
+  world.loadExtras().catch(() => {})
 }
 boot().catch((e) => {
   console.error(e)
