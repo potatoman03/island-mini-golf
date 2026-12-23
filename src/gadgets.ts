@@ -99,12 +99,15 @@ export function stepGadgets(b: Ball, k: Gadgets, t: number) {
     }
   }
   if (b.phase === 'rest') return
-  const spin = tired(b.shot)
+  const spin = Math.max(0, tired(b.shot) - 0.25) * 1.33
   k.flippers?.forEach((f, i) => {
     const p = flipperPose(f, t)
     if (b.z - R > c.laneZ(b.x, b.y) + 0.45) return
     const ex = f.x + f.side * Math.cos(p.a) * f.length, ey = f.y + Math.sin(p.a) * f.length
+    const was = b.y
     const v = b.capsule(f.x, f.y, ex, ey, 0.17 + R, 0.2, (x, y) => [-f.side * p.v * spin * (y - f.y), f.side * p.v * spin * (x - f.x)])
+    // Late in a shot the flippers feed the ball to the gap instead of juggling it.
+    if (b.y !== was && b.shot > 5) b.vx = f.side * Math.max(f.side * b.vx, 2.2)
     if (v > 1.2) b.hit('flipper', v, i)
   })
   const d = k.doors

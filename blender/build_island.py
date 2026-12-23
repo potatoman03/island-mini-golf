@@ -604,7 +604,7 @@ for g in polys(turf):
             lanterns.append(p)
 
 # ------------------------------------------------------------------ painted albedo
-RES = 256 if QUICK else 2048
+RES = 256 if QUICK else 4096
 u, v = np.meshgrid((np.arange(RES) + 0.5) / RES * SIZE + x0, (RES - np.arange(RES) - 0.5) / RES * SIZE + y0)
 fu, fv = u.ravel(), v.ravel()
 lin3 = lambda h: np.array(lin(h)[:3])
@@ -655,6 +655,8 @@ img[inside] = fc
 srgb = np.where(img <= 0.0031308, img * 12.92, 1.055 * np.clip(img, 1e-6, None) ** (1 / 2.4) - 0.055)
 alb = Image.fromarray((np.clip(srgb, 0, 1).reshape(RES, RES, 3) * 255).astype(np.uint8))
 alb.save(os.path.join(OUT, f"albedo{HOLE}.png"))
+if os.environ.get("ALBEDO_ONLY"):
+    sys.exit(0)
 
 # ------------------------------------------------------------------ light bake
 nt = gmat.node_tree
