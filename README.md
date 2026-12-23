@@ -39,8 +39,11 @@ The built game is a static site, so any static host works.
 | `blender/props.py`, `build_kit.py` | Windmill, cottage, lighthouse, trees, flowers, obstacles |
 | `blender/build_island.py` | Terrain, cliffs, curbs, planting, and light baked in Cycles |
 | `blender/build_sky.py` | Volumetric clouds |
+| `blender/pack.sh`, `simplify.mjs`, `split_kit.mjs` | Shrinks the exports into `src/assets` |
+| `src/holes.ts` | Hole order, pars and where each island floats |
 | `src/physics.ts` | Ball physics |
 | `src/world.ts`, `shaders.ts` | Three.js scene, water, grass, sky |
+| `src/share.ts` | Scorecard picture and sharing |
 | `src/main.ts` | Controls, camera, game flow |
 
 To rebuild the assets, install [Blender 4.5](https://www.blender.org/download/lts/4-5/), add `scipy`, `shapely` and `pillow` to its bundled Python, and run:

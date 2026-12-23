@@ -4,6 +4,8 @@ import './style.css'
 import * as THREE from 'three'
 import { Audio } from './audio'
 import { Ball, DT, R, type Hit } from './physics'
+import { HOLES, PAR } from './holes'
+import { scorecard, share } from './share'
 import { shared } from './shaders'
 import { OFFSETS, v3, World } from './world'
 
@@ -42,6 +44,10 @@ let yaw = 0
 let pitch = 0.5
 let zoom = 1
 let player = localStorage.getItem('skylinks.name') ?? ''
+// Rounds of different lengths are not comparable, so each length keeps its own best.
+const BEST = `skylinks.best.${HOLES.length}`
+let card: File | null = null
+let cardAt = 0
 const seen = new Set<string>()
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3()
 const ballW = new THREE.Vector3(), tmp = new THREE.Vector3(), jumpA = new THREE.Vector3(), jumpB = new THREE.Vector3()
@@ -104,7 +110,7 @@ function hint(s: string | null) {
 function hud() {
   const d = world.islands[hole - 1].course.d
   $('h-name').textContent = d.name
-  $('h-par').textContent = `Hole ${hole} of 3, par ${d.par}`
+  $('h-par').textContent = `Hole ${hole} of ${HOLES.length}, par ${d.par}`
   $('h-strokes').textContent = String(strokes)
   $('h-label').textContent = strokes === 1 ? 'stroke' : 'strokes'
 }
@@ -135,6 +141,7 @@ function face() {
 }
 function setHole(h: number) {
   hole = h
+  for (let i = 1; i <= HOLES.length; i++) if (i < h - 1 || i > h + 1) world.drop(i)
   ball = new Ball(isl().course)
   lie = [ball.x, ball.y]
   strokes = 0
@@ -151,12 +158,15 @@ function go(m: Mode) {
 }
 function tee() {
   go('play')
+  void world.sharpen(hole).catch(() => {})
+  if (hole < HOLES.length) void need(hole + 1, true)
   const d = isl().course.d
   hint(hole === 1 && !seen.has('putt') ? 'Pull back on the ball, then let go' : null)
   toast(`${d.name}, par ${d.par}`, 1700)
 }
-function begin() {
+async function begin() {
   scores = []
+  await need(1)
   setHole(1)
   screen('play')
   go(calm ? 'play' : 'intro')
@@ -167,18 +177,27 @@ function finish() {
   scores[hole - 1] = strokes
   const name = term(strokes, d.par)
   $('d-title').textContent = name
-  const total = scores.reduce((a, b) => a + b, 0), par = world.islands.slice(0, hole).reduce((a, i) => a + i.course.d.par, 0)
+  const total = scores.reduce((a, b) => a + b, 0), par = HOLES.slice(0, hole).reduce((a, h) => a + h.par, 0)
   $('d-text').textContent = `${strokes} ${strokes === 1 ? 'stroke' : 'strokes'} on a par ${d.par}.` + (hole > 1 ? ` You are ${versus(total - par)} so far.` : '')
-  $('next').textContent = hole < 3 ? 'Jump to the next island' : 'See your scorecard'
+  $('next').textContent = hole < HOLES.length ? 'Jump to the next island' : 'See your scorecard'
   $('done').classList.add('on')
   $('next').focus({ preventScroll: true })
 }
-$('next').onclick = () => {
+$('next').onclick = async () => {
   if (!$('done').classList.contains('on')) return
   audio.click()
   $('done').classList.remove('on')
-  if (hole === 3) return end()
-  if (!world.islands[hole]) return void toast('Loading the next island'), void setTimeout(() => $('done').classList.add('on'), 1200)
+  if (hole === HOLES.length) return end()
+  if (!world.islands[hole]) {
+    toast('Loading the next island', 60000)
+    try {
+      await need(hole + 1)
+      toast('', 0)
+    } catch {
+      toast('No connection. Try again')
+      return void $('done').classList.add('on')
+    }
+  }
   const c = isl().course.d.cup
   toWorld(c[0], c[1], c[2] + R, jumpA)
   setHole(hole + 1)
@@ -189,17 +208,22 @@ $('next').onclick = () => {
   go('jump')
 }
 function end() {
-  const pars = world.islands.map((i) => i.course.d.par), total = scores.reduce((a, b) => a + b, 0), par = pars.reduce((a, b) => a + b, 0), diff = total - par
-  const best = Number(localStorage.getItem('skylinks.best') || 0)
+  const total = scores.reduce((a, b) => a + b, 0), diff = total - PAR
+  const best = Number(localStorage.getItem(BEST) || 0)
   const record = !best || total < best
-  if (record) localStorage.setItem('skylinks.best', String(total))
+  if (record) localStorage.setItem(BEST, String(total))
   $('e-title').textContent = diff < 0 ? `Lovely round, ${player}` : diff <= 3 ? `Well played, ${player}` : `You made it, ${player}`
   $('e-text').textContent = `You finished ${versus(diff)}.` + (record ? (best ? ' That is your new best.' : '') : ` Your best is ${best}.`)
-  $('e-rows').innerHTML = world.islands.map((i, k) => `<tr><td>${i.course.d.name}</td><td>${pars[k]}</td><td>${scores[k]}</td></tr>`).join('')
-  $('e-foot').innerHTML = `<tr><th scope="row">Total</th><td>${par}</td><td>${total}</td></tr>`
+  $('e-rows').innerHTML = HOLES.map((h, k) => `<tr><td>${h.name}</td><td>${h.par}</td><td>${scores[k]}</td></tr>`).join('')
+  $('e-foot').innerHTML = `<tr><th scope="row">Total</th><td>${PAR}</td><td>${total}</td></tr>`
   hint(null)
   screen('end')
   go('end')
+  card = null
+  cardAt = 1.2
+  const b = $<HTMLButtonElement>('share')
+  b.disabled = true
+  b.textContent = 'Drawing your card'
   audio.cheer(true)
 }
 $('again').onclick = () => {
@@ -207,28 +231,26 @@ $('again').onclick = () => {
   begin()
 }
 $('share').onclick = async () => {
-  const total = scores.reduce((a, b) => a + b, 0), text = `I played Skylinks in ${total} strokes (${scores.join(', ')}). Can you beat it?`
-  try {
-    if (navigator.share && lite) await navigator.share({ text, url: location.origin })
-    else {
-      await navigator.clipboard.writeText(`${text} ${location.origin}`)
-      $('share').textContent = 'Copied'
-      setTimeout(() => ($('share').textContent = 'Share score'), 1600)
-    }
-  } catch {
-    /* The player closed the share sheet. */
-  }
+  audio.click()
+  const total = scores.reduce((a, b) => a + b, 0)
+  const said = await share(card, `I played Skylinks in ${total} strokes, ${versus(total - PAR)}. Can you beat it?`)
+  if (!said) return
+  $('share').textContent = said
+  setTimeout(() => ($('share').textContent = 'Share scorecard'), 2200)
 }
 $<HTMLInputElement>('name').value = player
 $('join').onsubmit = (e) => {
   e.preventDefault()
-  if ($<HTMLButtonElement>('play').disabled) return
   player = $<HTMLInputElement>('name').value.trim() || 'golfer'
   if (player !== 'golfer') localStorage.setItem('skylinks.name', player)
   ;(document.activeElement as HTMLElement)?.blur()
   audio.start()
   audio.click()
-  begin()
+  if (loaded) void begin()
+  else {
+    wanted = true
+    progress()
+  }
 }
 
 /* ---------------------------------------------------------------- input */
@@ -427,8 +449,11 @@ function penalty() {
   lostFor = 0
 }
 let trailT = 0
+let owed = 0
 function simulate(dt: number) {
-  let n = Math.min(24, Math.round(dt / DT))
+  owed = Math.min(owed + dt, 0.1)
+  let n = Math.floor(owed / DT)
+  owed -= n * DT
   while (n-- > 0) {
     simT += DT
     if (mode !== 'play') continue
@@ -528,7 +553,13 @@ function orbit(h: number, a: number, dist: number, lift: number, shift: number, 
 
 let last = performance.now()
 let avg = 16
-let ratio = Math.min(devicePixelRatio, lite ? 1.75 : 2)
+let odd = false
+renderer.shadowMap.autoUpdate = !lite
+const SHARP = Math.min(devicePixelRatio, lite ? 2.5 : 2)
+let ratio = SHARP
+// Frame time before the last resolution drop, so a drop that did not help can be undone.
+let before = 0
+let settle = 0
 function resize() {
   renderer.setPixelRatio(ratio)
   renderer.setSize(innerWidth, innerHeight, false)
@@ -537,6 +568,24 @@ function resize() {
   camera.updateProjectionMatrix()
 }
 addEventListener('resize', resize)
+/** Renders one large portrait frame of the last island for the scorecard picture. */
+function photo(w: number, h: number) {
+  const { center, radius } = world.islands[HOLES.length - 1].course.d, o = OFFSETS[HOLES.length - 1]
+  const cam = new THREE.PerspectiveCamera(38, w / h, 0.1, 900)
+  cam.position.set(o.x + center[0] + radius * 1.1, o.y + radius * 1.9, o.z - center[1] + radius * 4)
+  cam.lookAt(o.x + center[0], o.y - radius * 0.62, o.z - center[1])
+  renderer.setPixelRatio(1)
+  renderer.setSize(w, h, false)
+  renderer.shadowMap.needsUpdate = true
+  renderer.render(world.scene, cam)
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  c.getContext('2d')!.drawImage(canvas, 0, 0)
+  resize()
+  renderer.render(world.scene, camera)
+  return c
+}
 resize()
 
 function frame(now: number) {
@@ -546,19 +595,29 @@ function frame(now: number) {
   const dt = Math.min(0.1, raw / 1000)
   clock += dt
   modeT += dt
-  avg += (Math.min(100, raw) - avg) * 0.03
-  if (clock > 4 && avg > 26 && ratio > 0.8) {
-    // Slow device: trade resolution for smoothness.
-    ratio = Math.max(0.8, ratio * 0.82)
-    avg = 16
-    resize()
+  // One-off hitches, such as an island being built, say nothing about how fast the device draws.
+  if (raw < 70) avg += (raw - avg) * 0.03
+  if (mode === 'play' && (settle += dt) > 3) {
+    settle = 0
+    if (before && avg > before * 0.88) {
+      // Fewer pixels changed nothing: the browser is capping the frame rate (iPhone Low Power Mode does), so stay sharp.
+      ratio = SHARP
+      before = Infinity
+      resize()
+    } else if (before !== Infinity && avg > 26 && ratio > 1.25) {
+      before = avg
+      ratio = Math.max(1.25, ratio * 0.8)
+      resize()
+    } else if (before !== Infinity) before = 0
   }
+  // Moving shadows at half rate look the same and halve the vertex work on phones.
+  if (lite) renderer.shadowMap.needsUpdate = odd = !odd
   simulate(dt)
   toWorld(ball.x, ball.y, ball.z, ballW)
 
   if (mode === 'title') orbit(1, -0.42 + Math.sin(clock * 0.07) * 0.35, 2.7, 1.25, -0.78, -0.02)
   else if (mode === 'end') {
-    orbit(3, 0.2 + clock * 0.06, 2.7, 1.3, 0.62, -0.75)
+    orbit(HOLES.length, 0.2 + clock * 0.06, 2.7, 1.3, 0.62, -0.75)
     if (Math.random() < dt * 9) burst(toWorld(ball.x + (Math.random() - 0.5) * 9, ball.y + (Math.random() - 0.5) * 7, 6, new THREE.Vector3()), 3, 1.5, 1.5, CONFETTI, 0.12, 2.2, 2.6)
   } else if (mode === 'intro') {
     const T = 3.4, k = ease(clamp(modeT / T, 0, 1)), d = isl().course.d
@@ -641,24 +700,87 @@ function frame(now: number) {
   world.update(simT, dt, camera, camLook)
   stepFx(dt)
   renderer.render(world.scene, camera)
+  if (mode === 'end' && cardAt && modeT > cardAt) {
+    // Phones only open the share sheet straight from a tap, so the picture is drawn ahead of time.
+    cardAt = 0
+    void scorecard(photo, player, scores)
+      .then((f) => (card = f), console.error)
+      .finally(() => {
+        const b = $<HTMLButtonElement>('share')
+        b.disabled = false
+        b.textContent = 'Share scorecard'
+      })
+  }
 }
 const jumpCam = { p: new THREE.Vector3(), l: new THREE.Vector3() }
 
 /* ---------------------------------------------------------------- boot */
+let loaded = false
+let wanted = false
+let got = 0
+const PARTS = 5
+function progress() {
+  if (!wanted || loaded) return
+  const b = $<HTMLButtonElement>('play')
+  b.disabled = true
+  b.textContent = `Loading ${Math.min(99, Math.round((got / PARTS) * 100))}%`
+}
+THREE.DefaultLoadingManager.onProgress = () => {
+  got++
+  progress()
+}
+
+/** Loads an island. With `gently`, building it waits for a pause in play so it never stutters a shot. */
+const building = new Map<number, Promise<unknown>>()
+let hurry = false
+function need(h: number, gently = false) {
+  hurry ||= !gently
+  if (world.islands[h - 1]) return Promise.resolve()
+  let job = building.get(h)
+  if (!job) {
+    job = world
+      .prefetch(h)
+      .then(async () => {
+        while (gently && !hurry && !(mode === 'play' && ball.phase === 'rest' && !drag && modeT > 2.5)) await new Promise((r) => setTimeout(r, 120))
+        await world.loadIsland(h)
+      })
+      .finally(() => {
+        building.delete(h)
+        hurry = false
+      })
+    building.set(h, job)
+  }
+  return job
+}
+
 async function boot() {
-  const best = localStorage.getItem('skylinks.best')
+  const best = localStorage.getItem(BEST)
   if (best) $('best').textContent = `Your best round: ${best} strokes`
+  screen('start')
+  if ((window as { early?: boolean }).early) {
+    wanted = true
+    player ||= 'golfer'
+    audio.start()
+    progress()
+  }
+  void world.prefetch(1)
   await world.loadKit()
   await world.loadIsland(1)
   setHole(1)
-  if (import.meta.env.DEV) Object.assign(window, { golf: { world, camera, get ball() { return ball }, get mode() { return mode }, get simT() { return simT }, ballPx, aimFrom, Ball, setHole, putt, tee, screen, go } })
+  orbit(1, -0.42, 2.7, 1.25, -0.78, -0.02)
+  camera.position.copy(camPos)
+  camera.lookAt(camLook)
+  await renderer.compileAsync(world.scene, camera)
+  if (import.meta.env.DEV) Object.assign(window, { golf: { world, camera, get ball() { return ball }, get mode() { return mode }, get simT() { return simT }, ballPx, aimFrom, Ball, setHole, putt, tee, screen, go, need } })
+  last = performance.now()
   requestAnimationFrame(frame)
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('ready')))
+  loaded = true
   const b = $<HTMLButtonElement>('play')
   b.disabled = false
   b.textContent = 'Play'
-  screen('start')
-  await world.loadIsland(2)
-  await world.loadIsland(3)
+  if (wanted) void begin()
+  void world.loadExtras()
 }
 boot().catch((e) => {
   console.error(e)

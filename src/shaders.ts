@@ -81,7 +81,18 @@ export function patch(mat: THREE.Material, o: Opts) {
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(.16,.12,.05);')
     if (o.baked)
-      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', `irradiance = vec3(0.);\n#include <lights_fragment_maps>`)
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', `#include <common>\n${NOISE}`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+        { // Fine blades of turf up close, fading out before they can shimmer.
+          float px = max(length(dFdx(vW.xz)), length(dFdy(vW.xz)));
+          vec2 g1 = mat2(.8, .6, -.6, .8) * vW.xz, g2 = mat2(.34, -.94, .94, .34) * vW.xz;
+          vec2 warp = vec2(vnoise(vW.xz * 6.), vnoise(vW.zx * 6. + 4.)) * .1;
+          float a = vnoise((g1 + warp) * vec2(70., 30.)) + vnoise((g2 - warp) * vec2(64., 27.) + 9.) - 1.;
+          float b = vnoise(vW.xz * 9.) - .5;
+          float green = smoothstep(.0, .12, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+          diffuseColor.rgb *= 1. + green * (a * .2 * (1. - smoothstep(.006, .02, px)) + b * .08 * (1. - smoothstep(.03, .1, px))); }`)
+        .replace('#include <lights_fragment_maps>', `irradiance = vec3(0.);\n#include <lights_fragment_maps>`)
   }
   mat.customProgramCacheKey = () => JSON.stringify(o)
   return mat
