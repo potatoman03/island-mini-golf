@@ -47,10 +47,12 @@ The server checks names and scores, but the game runs in the player's browser, s
 | `blender/props.py`, `build_kit.py` | Windmill, cottage, lighthouse, trees, flowers, obstacles |
 | `blender/build_island.py` | Terrain, cliffs, curbs, planting, and light baked in Cycles |
 | `blender/build_sky.py` | Volumetric clouds |
+| `blender/pack.sh`, `simplify.mjs`, `split_kit.mjs` | Shrinks the exports into `src/assets` |
+| `src/holes.ts` | Hole order, pars and where each island floats; the leaderboard server reads it too |
 | `src/physics.ts` | Ball physics |
 | `src/world.ts`, `shaders.ts` | Three.js scene, water, grass, sky |
+| `src/share.ts` | Scorecard picture and sharing |
 | `src/main.ts` | Controls, camera, game flow |
-| `src/holes.ts` | Hole names and pars, shared with the leaderboard server |
 | `src/leaderboard.ts` | Saving a round, placing, and the leaderboard window |
 | `server/`, `api/` | Leaderboard checks, ranking and storage |
 

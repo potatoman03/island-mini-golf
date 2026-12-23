@@ -9,19 +9,23 @@
     <meta property="og:title" content="Skylinks: mini golf in the clouds" />
     <meta property="og:description" content="Three floating islands, one little ball. Pull back, let go." />
     <meta property="og:image" content="/og.jpg" />
+    <link rel="preload" as="image" type="image/webp" href="/src/assets/title-wide.webp" media="(min-aspect-ratio: 1/1)" />
+    <link rel="preload" as="image" type="image/webp" href="/src/assets/title-tall.webp" media="(max-aspect-ratio: 1/1)" />
+    <link rel="preload" as="fetch" crossorigin href="/src/assets/kit.glb" />
+    <link rel="preload" as="fetch" crossorigin href="/src/assets/island1.glb" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   </head>
-  <body data-screen="loading">
+  <body data-screen="start">
     <canvas id="game" tabindex="0" aria-label="Mini golf course. Pull back from the ball and let go to putt. With a keyboard, use left and right to aim, up and down for power, and space to putt."></canvas>
 
     <main id="start" class="screen">
       <h1>Skylinks</h1>
       <p class="lede">Mini golf across three islands in the sky.</p>
-      <form id="join">
+      <form id="join" onsubmit="event.preventDefault(); window.early = true">
         <label for="name">Name on the scorecard</label>
         <div class="row">
           <input id="name" maxlength="14" autocomplete="nickname" placeholder="Your name" enterkeyhint="go" />
-          <button id="play" class="btn" disabled>Loading</button>
+          <button id="play" class="btn">Play</button>
         </div>
         <p class="note">Your name and score go on the public leaderboard.</p>
         <button id="s-board" type="button" class="btn quiet">Leaderboard</button>
@@ -62,7 +66,7 @@
         </table>
         <div class="row">
           <button id="again" class="btn">Play again</button>
-          <button id="share" class="btn quiet">Share score</button>
+          <button id="share" class="btn quiet">Share scorecard</button>
         </div>
       </div>
     </main>

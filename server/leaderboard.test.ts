@@ -42,9 +42,9 @@ beforeEach(() => {
 
 it('takes names and pars that match the courses', () => {
   HOLES.forEach((h, i) => {
-    const file = `public/assets/course${i + 1}.json`
+    const file = `src/assets/course${i + 1}.json`
     expect(existsSync(file)).toBe(true)
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject(h)
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ name: h.name, par: h.par })
   })
 })
 
