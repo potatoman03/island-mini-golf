@@ -73,10 +73,14 @@ export const R = 0.15
 const G = 9.8
 const FRICTION = 2.0
 const SAND = 9
-export const V_MAX = 14
+export const V_MAX = 12.5
 export const DT = 1 / 240
 
-export const powerToSpeed = (p: number) => 0.9 + (V_MAX - 0.9) * Math.pow(Math.min(1, Math.max(0, p)), 1.25)
+/**
+ * Rolling distance grows with the square of speed, so speed follows a root of the pull:
+ * half a pull rolls a bit under half as far as a full one, and the last few pixels are never a cliff.
+ */
+export const powerToSpeed = (p: number) => V_MAX * Math.pow(Math.min(1, Math.max(0.004, p)), 0.62)
 
 const hyp = Math.hypot
 
@@ -292,7 +296,8 @@ export class Ball {
     const gx = (at(this.x + e, this.y) - at(this.x - e, this.y)) / (2 * e)
     const gy = (at(this.x, this.y + e) - at(this.x, this.y - e)) / (2 * e)
 
-    if (this.phase === 'roll' && !on && this.near[0] >= d.curbW - 0.05 && hyp(gx, gy) > 0.7) {
+    const back = 0.4 / (this.speed || 1), fromLane = !on && c.onLane(this.x - this.vx * back, this.y - this.vy * back)
+    if (this.phase === 'roll' && fromLane && this.near[0] >= d.curbW - 0.05 && hyp(gx, gy) > 0.7) {
       // Leaving the lip of a ledge or ramp: carry the slope we were climbing just before it.
       const v = this.speed || 1, k = 0.3
       const bx = this.x - (this.vx / v) * 0.1, by = this.y - (this.vy / v) * 0.1
@@ -305,6 +310,8 @@ export class Ball {
       const next = this.z + this.vz * DT - 0.5 * G * DT * DT
       if (ground + R < next - 0.004) {
         this.phase = 'air'
+        // Rough banks beside the course are soft: they may hop a ball, never launch it.
+        if (!on && !fromLane && this.near[0] >= d.curbW) this.vz = Math.min(this.vz, 1.5)
         if (this.vz > 0.6) this.hit('jump', this.vz)
       }
     }
