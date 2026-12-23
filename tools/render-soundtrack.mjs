@@ -4,7 +4,7 @@
  *   node tools/render-soundtrack.mjs out [seconds] [tune ...]
  * Set CHROME to a browser path if Chrome is not installed in the usual place.
  */
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
@@ -36,11 +36,10 @@ for (const id of all) {
   }, [id, Number(seconds)])
   const f = `${out}/${id}.wav`
   writeFileSync(f, Buffer.from(b64, 'base64'))
-  let levels = ''
-  try {
-    const log = execFileSync('sh', ['-c', `ffmpeg -hide_banner -nostats -i "${f}" -af ebur128=peak=true -f null - 2>&1 | tail -14`]).toString()
-    levels = `loudness ${/I:\s+(\S+) LUFS/.exec(log)?.[1]} LUFS, range ${/LRA:\s+(\S+)/.exec(log)?.[1]} LU, peak ${/Peak:\s+(\S+)/.exec(log)?.[1]} dBFS`
-  } catch { /* ffmpeg is optional */ }
+  // ffmpeg is optional. Its summary comes last, after a line for every moment.
+  const run = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', f, '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 1 << 26 })
+  const log = run.status === 0 ? run.stderr.split('\n').slice(-15).join('\n') : ''
+  const levels = log && `loudness ${/I:\s+(\S+) LUFS/.exec(log)?.[1]} LUFS, range ${/LRA:\s+(\S+)/.exec(log)?.[1]} LU, peak ${/Peak:\s+(\S+)/.exec(log)?.[1]} dBFS`
   console.log(`${id.padEnd(9)} ${levels}, clipped samples ${clipped}`)
 }
 await browser.close()
