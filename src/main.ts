@@ -238,7 +238,7 @@ $('share').onclick = async () => {
   $('share').textContent = said
   setTimeout(() => ($('share').textContent = 'Share scorecard'), 2200)
 }
-$<HTMLInputElement>('name').value = player
+$<HTMLInputElement>('name').value ||= player
 $('join').onsubmit = (e) => {
   e.preventDefault()
   player = $<HTMLInputElement>('name').value.trim() || 'golfer'
@@ -757,12 +757,7 @@ async function boot() {
   const best = localStorage.getItem(BEST)
   if (best) $('best').textContent = `Your best round: ${best} strokes`
   screen('start')
-  if ((window as { early?: boolean }).early) {
-    wanted = true
-    player ||= 'golfer'
-    audio.start()
-    progress()
-  }
+  if ((window as { early?: boolean }).early) $<HTMLFormElement>('join').requestSubmit()
   void world.prefetch(1)
   await world.loadKit()
   await world.loadIsland(1)
