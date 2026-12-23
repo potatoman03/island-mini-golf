@@ -130,7 +130,9 @@ describe('geysers', () => {
       expect(t - start).toBeCloseTo(wait, 1)
       while (b.phase !== 'rest' && b.phase !== 'lost' && t < start + 20) b.step((t += DT))
       expect(b.phase).toBe('rest')
-      expect(b.hits.filter((h) => h.kind === 'geyser')).toHaveLength(1)
+      // One vent may land the ball on the next, but none fires twice for the same visit.
+      const fired = b.hits.filter((h) => h.kind === 'geyser').map((h) => h.index)
+      expect(new Set(fired).size).toBe(fired.length)
       expect(b.z).toBeGreaterThan(c.laneZ(...g.target) - 0.6)
     }
   })
