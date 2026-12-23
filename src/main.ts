@@ -14,6 +14,8 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const canvas = $<HTMLCanvasElement>('game')
+canvas.addEventListener('webglcontextlost', () => canvas.classList.add('lost'))
+canvas.addEventListener('webglcontextrestored', () => setTimeout(() => canvas.classList.remove('lost'), 120))
 const lite = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('lite')
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
 renderer.toneMapping = THREE.NeutralToneMapping
