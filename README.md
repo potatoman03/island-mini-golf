@@ -33,7 +33,7 @@ The game itself is a static site, so any static host works. The leaderboard also
 
 Every finished round is saved with the player's name and strokes per hole. The board shows each player's best round, and rounds with a different number of holes go on a separate board.
 
-Scores live in a [Vercel Blob](https://vercel.com/docs/vercel-blob) store, one file per round. Connect a private store to the project and redeploy. A public store also works if you set `BLOB_ACCESS=public`. With no store connected, `npm run dev` keeps scores in memory until you stop it.
+Scores live in a [Vercel Blob](https://vercel.com/docs/vercel-blob) store, one file per round. Connect a private store to the project and redeploy. A public store also works if you set `BLOB_ACCESS=public`. `npm run dev` keeps scores in memory until you stop it, unless `.env.local` holds the store's credentials (`vercel env pull`). Local scores never mix with the live board.
 
 The server checks names and scores, but the game runs in the player's browser, so a determined cheater can still send a believable fake score.
 

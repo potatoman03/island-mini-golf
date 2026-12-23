@@ -1,11 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Connect, Plugin } from 'vite'
+import { loadEnv, type Connect, type Plugin, type ResolvedConfig } from 'vite'
 import { GET, POST } from '../api/leaderboard.js'
 import { BODY_MAX } from './handler.js'
 
 /** Runs the Vercel Function inside `npm run dev` and `npm run preview`. */
 export function devApi(): Plugin {
-  const use = (server: { middlewares: Connect.Server }) => {
+  const use = (server: { middlewares: Connect.Server; config: ResolvedConfig }) => {
+    // Vite does not put .env files in process.env, where the store looks for its credentials.
+    Object.assign(process.env, loadEnv(server.config.mode, server.config.root, ['BLOB_', 'VERCEL_OIDC_TOKEN']))
     server.middlewares.use('/api/leaderboard', (req, res, next) => void answer(req, res).catch(next))
   }
   return { name: 'dev-api', configureServer: use, configurePreviewServer: use }
