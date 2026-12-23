@@ -151,6 +151,7 @@ async function begin() {
 function finish() {
   const d = isl().course.d
   scores[hole - 1] = strokes
+  if (hole === HOLES.length) finishRound(player, scores)
   const name = term(strokes, d.par)
   $('d-title').textContent = name
   const total = scores.reduce((a, b) => a + b, 0), par = HOLES.slice(0, hole).reduce((a, h) => a + h.par, 0)
@@ -193,7 +194,6 @@ function end() {
   $('e-text').textContent = `You finished ${versus(diff)}.` + (record ? (best ? ' That is your new best.' : '') : ` Your best is ${best}.`)
   $('e-rows').innerHTML = HOLES.map((h, k) => `<tr><td>${h.name}</td><td>${h.par}</td><td>${scores[k]}</td></tr>`).join('')
   $('e-foot').innerHTML = `<tr><th scope="row">Total</th><td>${PAR}</td><td>${total}</td></tr>`
-  finishRound(player, scores)
   hint(null)
   screen('end')
   go('end')
