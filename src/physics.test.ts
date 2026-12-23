@@ -78,3 +78,18 @@ describe.each([1, 2, 3])('hole %i', (h) => {
     expect(Math.abs(avg - c.d.par)).toBeLessThan(1.6)
   }, 120000)
 })
+
+it('never launches a ball skyward off a bank beside the course', () => {
+  const c = load(2)
+  for (const [x, y, a] of [[-10, 4, 0], [-10, 2, 8], [-11, 2.5, 6], [-12, 2, 12], [-7.86, 2.12, 10.8]]) {
+    const b = new Ball(c), r = (a * Math.PI) / 180
+    b.place(x, y)
+    b.shoot(Math.cos(r), Math.sin(r), 1)
+    let top = 0
+    for (let t = 0; t < 12 && b.phase !== 'cannon' && b.phase !== 'lost'; t += DT) {
+      b.step(t)
+      if (b.x > 6) top = Math.max(top, b.z)
+    }
+    expect(top).toBeLessThan(2)
+  }
+})
