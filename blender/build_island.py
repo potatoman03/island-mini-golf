@@ -750,10 +750,15 @@ def bake(direct, indirect):
     return a.reshape(LM, LM, 4)[..., :3].copy()
 
 
+flumes = [o for o in sc.objects if o.name.startswith("flume")]
+for o in flumes:
+    o.hide_render = True  # thin water would leave the hillside beneath it black
 sun.hide_render = True
 sky = bake(True, True)
 sun.hide_render = False
 bounce = bake(False, True)
+for o in flumes:
+    o.hide_render = False
 bounce -= 0  # sun + sky bounce; the sky's own second bounce is negligible
 light = np.clip(sky * 0.85 + bounce * 0.9, 0, 2) / 2
 blur = []

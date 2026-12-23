@@ -433,7 +433,7 @@ export class Ball {
     d.bumpers.forEach(([bx, by, br], i) => {
       const dx = this.x - bx, dy = this.y - by, q = hyp(dx, dy)
       if (q > br + R || q < 1e-6 || this.z - R > this.c.laneZ(bx, by) + 0.75) return
-      const v = this.bounce(dx / q, dy / q, br + R - q, 0.9)
+      const v = this.bounce(dx / q, dy / q, br + R - q, d.gadgets?.pop ? 0.9 * tired(this.shot) : 0.9)
       if (v > (d.gadgets ? 0 : 0.15)) {
         const vn = (this.vx * dx + this.vy * dy) / q, add = Math.max(0, (d.gadgets?.pop ? d.gadgets.pop * tired(this.shot) : 3.4) - vn)
         this.vx += (dx / q) * add
@@ -491,7 +491,11 @@ export class Ball {
       } else if (m.kind === 'spinner') {
         if (this.z > (this.c.d.gadgets ? this.c.laneZ(this.x, this.y) : m.z) + 0.45 + R) return
         const cx = Math.cos(p.a) * m.length!, cy = Math.sin(p.a) * m.length!
-        v = this.capsule(m.x - cx, m.y - cy, m.x + cx, m.y + cy, 0.13 + R, 0.75, (qx, qy) => [-(qy - m.y) * p.v, (qx - m.x) * p.v])
+        const pep = this.c.d.gadgets?.pop ? tired(this.shot) : 1
+        v = this.capsule(m.x - cx, m.y - cy, m.x + cx, m.y + cy, 0.13 + R, 0.75 * pep, (qx, qy) => [-(qy - m.y) * p.v * pep, (qx - m.x) * p.v * pep])
+        // A tired pinball slides off the end of an arm instead of being tapped back uphill.
+        const side = this.x < m.x ? -1 : 1
+        if (v > 0 && this.c.d.gadgets?.pop && this.shot > 4) this.vx = side * Math.max(side * this.vx, 2)
         const q = hyp(this.x - m.x, this.y - m.y)
         if (q < 0.4 + R && q > 1e-6) v = Math.max(v, this.bounce((this.x - m.x) / q, (this.y - m.y) / q, 0.4 + R - q, 0.8))
       } else {

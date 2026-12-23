@@ -1,6 +1,6 @@
 # Skylinks
 
-3D mini golf across three floating islands at golden hour. It runs entirely in the browser, and every island, tree, windmill and snail is sculpted in Blender.
+3D mini golf across a chain of floating islands at golden hour. It runs entirely in the browser, and every island, tree, windmill and snail is sculpted in Blender.
 
 ![Windmill Meadow](public/og.jpg)
 
@@ -36,11 +36,13 @@ The built game is a static site, so any static host works.
 | Path | What it does |
 | --- | --- |
 | `blender/courses.py` | Hole layouts and obstacle timing |
+| `blender/courses_magic.py`, `blender/props_magic.py` | Layouts and models for holes 5, 7 and 8 |
 | `blender/props.py`, `build_kit.py` | Windmill, cottage, lighthouse, trees, flowers, obstacles |
 | `blender/build_island.py` | Terrain, cliffs, curbs, planting, and light baked in Cycles |
 | `blender/build_sky.py` | Volumetric clouds |
 | `blender/pack.sh`, `simplify.mjs`, `split_kit.mjs` | Shrinks the exports into `src/assets` |
 | `src/holes.ts` | Hole order, pars and where each island floats |
+| `src/gadgets.ts`, `src/gadgets-view.ts` | Geysers, flippers, castle gate and magic doors: rules and looks |
 | `src/physics.ts` | Ball physics |
 | `src/world.ts`, `shaders.ts` | Three.js scene, water, grass, sky |
 | `src/share.ts` | Scorecard picture and sharing |

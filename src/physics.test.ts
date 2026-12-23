@@ -110,8 +110,8 @@ describe.each([5, 7, 8])('hole %i has no traps', (h) => {
       }
     })
     console.log(`hole ${h}: longest shot ${slowest.toFixed(1)} s`)
-    // The game calls time at 25 seconds; nothing should come near it.
-    expect(slowest).toBeLessThan(24)
+    // The game calls time at 25 seconds; a ball must be home well before that.
+    expect(slowest).toBeLessThan(21)
   }, 120000)
   it('can be finished from every spot', () => {
     for (const [i, [x, y]] of spots(c, 3).entries()) expect(round(c, i + 1, 0.035, [x, y])).toBeLessThan(13)

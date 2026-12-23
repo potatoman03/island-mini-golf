@@ -59,7 +59,7 @@ export function gateLift(g: Gate, t: number) {
 export const goldDoor = (d: Doors, t: number) => d.order[mod(Math.floor(t / d.hold), d.order.length)]
 
 /** The pinball machinery loses its bounce during a long shot, so the ball always drains in the end. */
-export const tired = (shot: number) => Math.min(1, Math.max(0.25, 1.2 - shot / 7))
+export const tired = (shot: number) => Math.min(1, Math.max(0.1, 1.2 - shot / 7))
 
 /** The vent a ball is sitting on, or -1. */
 export const ventAt = (gs: Geyser[] | undefined, x: number, y: number) => gs?.findIndex((g) => Math.hypot(x - g.x, y - g.y) < g.r) ?? -1
@@ -99,7 +99,7 @@ export function stepGadgets(b: Ball, k: Gadgets, t: number) {
     }
   }
   if (b.phase === 'rest') return
-  const spin = Math.max(0, tired(b.shot) - 0.25) * 1.33
+  const spin = Math.max(0, tired(b.shot) - 0.1) * 1.11
   k.flippers?.forEach((f, i) => {
     const p = flipperPose(f, t)
     if (b.z - R > c.laneZ(b.x, b.y) + 0.45) return
