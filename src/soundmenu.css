@@ -27,8 +27,8 @@
 #sound.off :is(.levels, .tunes) { opacity: .55; }
 
 #sound h3 { font: 650 1.05rem 'Figtree Variable', system-ui, sans-serif; padding-block: 8px; }
-#sound .tunes { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 18px; border-top: 2px solid #ead2a8; }
-#sound .tune { display: block; }
+#sound .tunes { position: relative; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 18px; border-top: 2px solid #ead2a8; }
+#sound .tune { position: relative; display: block; }
 #sound .tune input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; }
 #sound .tune span { display: block; padding: 8px 12px 9px; border-radius: 14px; line-height: 1.25; }
 #sound .tune b { display: block; font-weight: 650; }
@@ -41,4 +41,5 @@
 @media (max-height: 560px) {
   #sound[open] { overflow-y: auto; }
   #sound .tunes { overflow: visible; flex: none; }
+  #sound header { position: sticky; top: 0; z-index: 1; padding-block: 10px 6px; background: var(--cream); }
 }
